@@ -14,6 +14,7 @@ import type {
   OperationAccuracy,
   OverallDashboardMetrics,
   OperationComparison,
+  OperationTrend,
   ParentDashboardData,
   PerformanceTrend,
   PerformanceTrendStatus,
@@ -53,6 +54,54 @@ function getSkillCategory(skillId: Skill): SkillCategory {
   if (skillId.includes('multiplication')) return 'multiplication';
   if (skillId.includes('division')) return 'division';
   return 'foundations';
+}
+
+interface TrendFigures {
+  status: PerformanceTrendStatus;
+  recentAccuracy: number;
+  baselineAccuracy: number;
+  changePercentage: number;
+}
+
+/**
+ * Compares the most recent attempts against everything before them.
+ * Needs at least 8 attempts with a baseline of at least 4, so a handful of
+ * answers never produces a trend verdict. Attempts are read in array order,
+ * which callers keep chronological.
+ */
+function computeTrendFigures(trendAttempts: readonly Attempt[]): TrendFigures {
+  const figures: TrendFigures = {
+    status: 'insufficient_data',
+    recentAccuracy: 0,
+    baselineAccuracy: 0,
+    changePercentage: 0,
+  };
+
+  if (trendAttempts.length < 8) return figures;
+
+  const windowSize = Math.min(15, Math.floor(trendAttempts.length / 2));
+  const recentSlice = trendAttempts.slice(-windowSize);
+  const baselineSlice = trendAttempts.slice(0, trendAttempts.length - windowSize);
+  if (baselineSlice.length < 4) return figures;
+
+  const recentHits = recentSlice.filter((a) => a.correct).length;
+  figures.recentAccuracy = Number((recentHits / recentSlice.length).toFixed(4));
+
+  const baselineHits = baselineSlice.filter((a) => a.correct).length;
+  figures.baselineAccuracy = Number((baselineHits / baselineSlice.length).toFixed(4));
+
+  const delta = Number((figures.recentAccuracy - figures.baselineAccuracy).toFixed(4));
+  figures.changePercentage = Math.round(delta * 100);
+  // Judge on the rounded percentage points the dashboard displays, so the
+  // verdict can never contradict the number beside it: a -7.7% delta shows
+  // as -8% and must read Declining, not Steady.
+  figures.status =
+    figures.changePercentage >= 8
+      ? 'improving'
+      : figures.changePercentage <= -8
+        ? 'declining'
+        : 'steady';
+  return figures;
 }
 
 /**
@@ -352,7 +401,13 @@ export function computeParentDashboardData(options: {
   // reasoning missions spent some of that day's arrows (their hits are not arithmetic).
   const dateMap = new Map<
     string,
-    { arrowsUsed: number; attempts: number; hits: number; sessionHits: number }
+    {
+      arrowsUsed: number;
+      attempts: number;
+      hits: number;
+      sessionHits: number;
+      operations: Map<Operation, { attempts: number; hits: number }>;
+    }
   >();
 
   // Add session data
@@ -362,6 +417,7 @@ export function computeParentDashboardData(options: {
       attempts: 0,
       hits: 0,
       sessionHits: s.missionAttemptIds?.length ? 0 : s.hits,
+      operations: new Map(),
     });
   }
 
@@ -374,11 +430,18 @@ export function computeParentDashboardData(options: {
       attempts: 0,
       hits: 0,
       sessionHits: 0,
+      operations: new Map<Operation, { attempts: number; hits: number }>(),
     };
     existing.attempts += 1;
     if (a.correct) {
       existing.hits += 1;
     }
+    const opDay = existing.operations.get(a.operation) || { attempts: 0, hits: 0 };
+    opDay.attempts += 1;
+    if (a.correct) {
+      opDay.hits += 1;
+    }
+    existing.operations.set(a.operation, opDay);
     dateMap.set(dateKey, existing);
   }
 
@@ -396,42 +459,72 @@ export function computeParentDashboardData(options: {
       attempts: data.attempts,
       hits,
       accuracy: acc,
+      operations: OPERATION_ORDER.flatMap((operation) => {
+        const opDay = data.operations.get(operation);
+        if (!opDay) return [];
+        return [
+          {
+            operation,
+            attempts: opDay.attempts,
+            hits: opDay.hits,
+            accuracy: Number((opDay.hits / opDay.attempts).toFixed(4)),
+          },
+        ];
+      }),
     };
   });
 
-  // Calculate improvement trend
-  let status: PerformanceTrendStatus = 'insufficient_data';
-  let recentAccuracy = 0;
-  let baselineAccuracy = 0;
-  let changePercentage = 0;
+  // Calculate improvement trend, overall and per operation. The blended
+  // overall trend can hide a dip in one operation behind gains in another,
+  // so each operation gets the same recent-vs-baseline comparison.
+  const overallFigures = computeTrendFigures(attempts);
+  const { status, recentAccuracy, baselineAccuracy, changePercentage } = overallFigures;
   let trendSummary = 'Practice more questions to establish an improvement trend.';
+  if (status === 'improving') {
+    trendSummary = `Performance is improving! Recent accuracy is up +${changePercentage}% (${Math.round(recentAccuracy * 100)}% vs ${Math.round(baselineAccuracy * 100)}% previously).`;
+  } else if (status === 'declining') {
+    trendSummary = `Performance has dipped ${changePercentage}% recently (${Math.round(recentAccuracy * 100)}% vs ${Math.round(baselineAccuracy * 100)}% previously). Needs reinforcement.`;
+  } else if (status === 'steady') {
+    trendSummary = `Performance is steady at around ${Math.round(recentAccuracy * 100)}% accuracy (${changePercentage >= 0 ? '+' : ''}${changePercentage}% change).`;
+  }
 
-  if (totalAttempts >= 8) {
-    const windowSize = Math.min(15, Math.floor(totalAttempts / 2));
-    const recentSlice = attempts.slice(-windowSize);
-    const baselineSlice = attempts.slice(0, totalAttempts - windowSize);
+  const operationTrends: OperationTrend[] = OPERATION_ORDER.map((operation) => {
+    const opAttempts = attempts.filter((a) => a.operation === operation);
+    const figures = computeTrendFigures(opAttempts);
+    const label = OPERATION_LABELS[operation];
+    const recentPct = Math.round(figures.recentAccuracy * 100);
+    const baselinePct = Math.round(figures.baselineAccuracy * 100);
+    const opSummary =
+      figures.status === 'improving'
+        ? `${label} is improving: ${recentPct}% recently vs ${baselinePct}% previously (+${figures.changePercentage}%).`
+        : figures.status === 'declining'
+          ? `${label} has dipped ${figures.changePercentage}% recently (${recentPct}% vs ${baselinePct}% previously).`
+          : figures.status === 'steady'
+            ? `${label} is steady at around ${recentPct}% (${figures.changePercentage >= 0 ? '+' : ''}${figures.changePercentage}% change).`
+            : `${label} needs more practice before a trend can be judged.`;
+    return {
+      operation,
+      status: figures.status,
+      recentAccuracy: figures.recentAccuracy,
+      baselineAccuracy: figures.baselineAccuracy,
+      changePercentage: figures.changePercentage,
+      attempts: opAttempts.length,
+      isWeakestTrend: false,
+      summary: opSummary,
+    };
+  });
 
-    if (baselineSlice.length >= 4) {
-      const recentHits = recentSlice.filter((a) => a.correct).length;
-      recentAccuracy = Number((recentHits / recentSlice.length).toFixed(4));
-
-      const baselineHits = baselineSlice.filter((a) => a.correct).length;
-      baselineAccuracy = Number((baselineHits / baselineSlice.length).toFixed(4));
-
-      const delta = Number((recentAccuracy - baselineAccuracy).toFixed(4));
-      changePercentage = Math.round(delta * 100);
-
-      if (delta >= 0.08) {
-        status = 'improving';
-        trendSummary = `Performance is improving! Recent accuracy is up +${changePercentage}% (${Math.round(recentAccuracy * 100)}% vs ${Math.round(baselineAccuracy * 100)}% previously).`;
-      } else if (delta <= -0.08) {
-        status = 'declining';
-        trendSummary = `Performance has dipped ${changePercentage}% recently (${Math.round(recentAccuracy * 100)}% vs ${Math.round(baselineAccuracy * 100)}% previously). Needs reinforcement.`;
-      } else {
-        status = 'steady';
-        trendSummary = `Performance is steady at around ${Math.round(recentAccuracy * 100)}% accuracy (${changePercentage >= 0 ? '+' : ''}${changePercentage}% change).`;
-      }
-    }
+  // Call out the weakest trend only when at least two operations have enough
+  // data to compare; lowest recent accuracy wins, then the steepest drop.
+  const judgedTrends = operationTrends.filter((t) => t.status !== 'insufficient_data');
+  if (judgedTrends.length >= 2) {
+    const weakest = judgedTrends.reduce((a, b) =>
+      b.recentAccuracy < a.recentAccuracy ||
+      (b.recentAccuracy === a.recentAccuracy && b.changePercentage < a.changePercentage)
+        ? b
+        : a
+    );
+    weakest.isWeakestTrend = true;
   }
 
   const trend: PerformanceTrend = {
@@ -441,6 +534,7 @@ export function computeParentDashboardData(options: {
     changePercentage,
     summary: trendSummary,
     history,
+    operationTrends,
   };
 
   // -------------------------------------------------------------

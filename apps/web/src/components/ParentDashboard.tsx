@@ -12,6 +12,7 @@ import {
   unlockAllRewards,
   unlockAllWorldAreas,
   type ParentDashboardData,
+  type PerformanceTrendStatus,
   type Attempt,
   type DailySession,
   type Operation,
@@ -53,6 +54,26 @@ const OPERATION_META: Record<Operation, { label: string; slug: string; icon: str
   multiply: { label: 'Multiplication', slug: 'multiplication', icon: '✖️' },
   divide: { label: 'Division', slug: 'division', icon: '➗' },
 };
+
+function trendPillClass(status: PerformanceTrendStatus): string {
+  return status === 'improving'
+    ? 'trend-improving'
+    : status === 'declining'
+      ? 'trend-declining'
+      : status === 'steady'
+        ? 'trend-steady'
+        : 'trend-insufficient';
+}
+
+function trendPillLabel(status: PerformanceTrendStatus): string {
+  return status === 'improving'
+    ? '↗️ Improving'
+    : status === 'declining'
+      ? '↘️ Declining'
+      : status === 'steady'
+        ? '➡️ Steady'
+        : 'Need Data';
+}
 
 /**
  * Creates realistic sample data for previewing the parent dashboard
@@ -151,7 +172,8 @@ function createRealisticSampleData(): ParentDashboardData {
     },
   ];
 
-  // 142 attempts across multiple days
+  // Attempts across multiple days and all four operations, so the sample
+  // preview shows the per-operation trends (multiplication dipping).
   const attempts: Attempt[] = [];
 
   // Historical early attempts (Mon-Thu)
@@ -205,6 +227,70 @@ function createRealisticSampleData(): ParentDashboardData {
       skill: 'cross_10_subtraction',
       hintUsed: i < 3,
       timestamp: '2026-09-16T14:15:00.000Z',
+    });
+  }
+
+  // Multiplication: 8/10 early (Sep 14), dipping to 4/10 today — the weakest trend
+  for (let i = 0; i < 10; i++) {
+    attempts.push({
+      questionId: `hist_mul_${i}`,
+      operation: 'multiply',
+      left: 3,
+      right: 4,
+      answer: 12,
+      selectedAnswer: i < 8 ? 12 : 13,
+      correct: i < 8,
+      responseTimeMs: 3600,
+      skill: 'multiplication_below_10',
+      hintUsed: false,
+      timestamp: '2026-09-14T11:00:00.000Z',
+    });
+  }
+  for (let i = 0; i < 10; i++) {
+    attempts.push({
+      questionId: `today_mul_${i}`,
+      operation: 'multiply',
+      left: 3,
+      right: 4,
+      answer: 12,
+      selectedAnswer: i < 4 ? 12 : 13,
+      correct: i < 4,
+      responseTimeMs: 4200,
+      skill: 'multiplication_below_10',
+      hintUsed: i >= 8,
+      timestamp: '2026-09-16T14:30:00.000Z',
+    });
+  }
+
+  // Division: steady at 6/8 early and today
+  for (let i = 0; i < 8; i++) {
+    attempts.push({
+      questionId: `hist_div_${i}`,
+      operation: 'divide',
+      left: 12,
+      right: 3,
+      answer: 4,
+      selectedAnswer: i < 6 ? 4 : 5,
+      correct: i < 6,
+      responseTimeMs: 3400,
+      skill: 'division_below_10',
+      hintUsed: false,
+      timestamp: '2026-09-14T11:15:00.000Z',
+    });
+  }
+  for (let i = 0; i < 8; i++) {
+    attempts.push({
+      questionId: `today_div_${i}`,
+      operation: 'divide',
+      left: 12,
+      right: 3,
+      answer: 4,
+      selectedAnswer: i < 6 ? 4 : 5,
+      correct: i < 6,
+      responseTimeMs: 3300,
+      skill: 'division_below_10',
+      hintUsed: false,
+      timestamp: '2026-09-16T14:40:00.000Z',
     });
   }
 
@@ -402,6 +488,13 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
     currentChildRef.current = effectivePlayerId;
   }, [effectivePlayerId]);
 
+  // Mirrors useSample so an in-flight hydration finishing after the user
+  // toggles the sample preview cannot overwrite the sample data with live data.
+  const useSampleRef = React.useRef(useSample);
+  useEffect(() => {
+    useSampleRef.current = useSample;
+  }, [useSample]);
+
   const loadData = useCallback(() => {
     if (useSample) {
       setData(createRealisticSampleData());
@@ -424,7 +517,7 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
       setIsHydrating(true);
       try {
         const res = await hydrateChildDashboardProgress(targetId, activeApiClient, storageAdapter);
-        if (res.success && currentChildRef.current === targetId && !useSample) {
+        if (res.success && currentChildRef.current === targetId && !useSampleRef.current) {
           setData(loadParentDashboard(targetId, storageAdapter));
         }
       } catch {
@@ -1771,7 +1864,7 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
         >
           <span>
             💡 <strong>Preview Mode:</strong> Displaying realistic practice data with 5 daily
-            sessions, 142 attempts, and targeted focus areas.
+            sessions, {data.overall.totalAttempts} attempts, and targeted focus areas.
           </span>
           <button
             type="button"
@@ -1863,24 +1956,10 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
               <div className="section-header">
                 <h3>📈 Improvement & History</h3>
                 <span
-                  className={`trend-pill ${
-                    trend.status === 'improving'
-                      ? 'trend-improving'
-                      : trend.status === 'declining'
-                        ? 'trend-declining'
-                        : trend.status === 'steady'
-                          ? 'trend-steady'
-                          : 'trend-insufficient'
-                  }`}
+                  className={`trend-pill ${trendPillClass(trend.status)}`}
                   data-testid="trend-status-pill"
                 >
-                  {trend.status === 'improving'
-                    ? '↗️ Improving'
-                    : trend.status === 'declining'
-                      ? '↘️ Declining'
-                      : trend.status === 'steady'
-                        ? '➡️ Steady'
-                        : 'Need Data'}
+                  {trendPillLabel(trend.status)}
                 </span>
               </div>
 
@@ -1921,6 +2000,82 @@ export const ParentDashboard: React.FC<ParentDashboardProps> = ({
                 >
                   {trend.summary}
                 </p>
+
+                {/* Per-operation trends: the blended line above can hide a dip
+                    in one operation behind gains in another. */}
+                {(trend.operationTrends ?? []).some((t) => t.attempts > 0) && (
+                  <div className="operation-trends" data-testid="operation-trends">
+                    {(trend.operationTrends ?? [])
+                      .filter((t) => t.isWeakestTrend)
+                      .map((t) => (
+                        <div
+                          key={t.operation}
+                          className="comparison-banner warning"
+                          data-testid="weakest-trend-callout"
+                        >
+                          <span>⚠️ Weakest trend — {t.summary}</span>
+                        </div>
+                      ))}
+                    {(trend.operationTrends ?? [])
+                      .filter((t) => t.attempts > 0)
+                      .map((t) => {
+                        const meta = OPERATION_META[t.operation];
+                        return (
+                          <div
+                            key={t.operation}
+                            className={`op-trend-row ${t.isWeakestTrend ? 'weakest' : ''}`}
+                            data-testid={`${meta.slug}-trend-row`}
+                          >
+                            <div className="op-trend-header">
+                              <span className="op-trend-title">
+                                {meta.icon} {meta.label}
+                              </span>
+                              <span className={`trend-pill ${trendPillClass(t.status)}`}>
+                                {trendPillLabel(t.status)}
+                              </span>
+                            </div>
+                            <div className="op-trend-bars" data-testid={`${meta.slug}-trend-bars`}>
+                              {chartHistory.map((point) => {
+                                const dayOp = (point.operations ?? []).find(
+                                  (o) => o.operation === t.operation
+                                );
+                                if (!dayOp) {
+                                  return (
+                                    <div
+                                      key={point.date}
+                                      className="op-trend-bar-slot"
+                                      title={`${point.date} (${point.dayOfWeek}): no ${meta.label.toLowerCase()} practice`}
+                                    >
+                                      <div className="op-trend-bar empty" />
+                                      <span className="chart-bar-label">{point.dayOfWeek}</span>
+                                    </div>
+                                  );
+                                }
+                                const accPercent = Math.round(dayOp.accuracy * 100);
+                                return (
+                                  <div
+                                    key={point.date}
+                                    className="op-trend-bar-slot"
+                                    data-testid={`${meta.slug}-trend-bar-${point.date}`}
+                                  >
+                                    <div
+                                      className={`op-trend-bar ${
+                                        accPercent >= 80 ? 'high' : accPercent < 65 ? 'low' : ''
+                                      }`}
+                                      style={{ height: `${Math.max(8, accPercent)}%` }}
+                                      title={`${point.date} (${point.dayOfWeek}): ${meta.label} ${accPercent}% (${dayOp.hits}/${dayOp.attempts})`}
+                                    />
+                                    <span className="chart-bar-label">{point.dayOfWeek}</span>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                            <p className="op-trend-summary">{t.summary}</p>
+                          </div>
+                        );
+                      })}
+                  </div>
+                )}
               </div>
             </section>
           </div>

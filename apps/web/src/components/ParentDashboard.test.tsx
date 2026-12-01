@@ -205,6 +205,12 @@ describe('ParentDashboard Component (Task 5.2)', () => {
     expect(screen.getByTestId('subtraction-accuracy-metric')).toHaveTextContent('25%');
     expect(screen.getByTestId('weak-pair-17-9')).toBeInTheDocument();
     expect(screen.getByTestId('trend-status-pill')).toBeInTheDocument();
+
+    // Too few attempts per operation to judge a trend: rows show Need Data
+    // and no operation is called out as the weakest trend.
+    expect(screen.getByTestId('addition-trend-row')).toHaveTextContent('Need Data');
+    expect(screen.getByTestId('subtraction-trend-row')).toHaveTextContent('Need Data');
+    expect(screen.queryByTestId('weakest-trend-callout')).not.toBeInTheDocument();
   });
 
   it('allows toggling sample preview data with rich history and charts', () => {
@@ -227,6 +233,23 @@ describe('ParentDashboard Component (Task 5.2)', () => {
     expect(screen.getByTestId('weak-pair-13+8')).toBeInTheDocument();
     expect(screen.getByTestId('weak-pair-17-9')).toBeInTheDocument();
     expect(screen.getByTestId('history-chart-bars')).toBeInTheDocument();
+
+    // The banner reports the sample's real attempt count, not a stale literal.
+    expect(screen.getByTestId('sample-data-banner')).toHaveTextContent('129 attempts');
+
+    // Per-operation trends split the blended chart; sample multiplication dips.
+    expect(screen.getByTestId('operation-trends')).toBeInTheDocument();
+    // Sample addition slips 81% -> 73%: displays -8%, so the pill must read
+    // Declining rather than Steady beside a -8% figure.
+    expect(screen.getByTestId('addition-trend-row')).toHaveTextContent('Declining');
+    expect(screen.getByTestId('addition-trend-row')).toHaveTextContent('dipped -8%');
+    expect(screen.getByTestId('subtraction-trend-row')).toBeInTheDocument();
+    expect(screen.getByTestId('multiplication-trend-row')).toHaveTextContent('Declining');
+    expect(screen.getByTestId('division-trend-row')).toHaveTextContent('Steady');
+    expect(screen.getByTestId('weakest-trend-callout')).toHaveTextContent(
+      'Weakest trend — Multiplication has dipped'
+    );
+    expect(screen.getByTestId('multiplication-trend-bar-2026-09-16')).toBeInTheDocument();
 
     // Toggle back to real data
     fireEvent.click(screen.getByTestId('toggle-sample-data-btn'));

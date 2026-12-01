@@ -92,6 +92,13 @@ export interface WeakPairDetail {
   };
 }
 
+export interface DailyOperationPoint {
+  operation: Operation;
+  attempts: number;
+  hits: number;
+  accuracy: number;
+}
+
 export interface DailyChartPoint {
   date: string; // YYYY-MM-DD
   dayOfWeek: string; // Mon, Tue, Wed...
@@ -99,6 +106,24 @@ export interface DailyChartPoint {
   attempts: number;
   hits: number;
   accuracy: number;
+  /** Per-operation breakdown for this day; only operations practiced that day appear. */
+  operations: DailyOperationPoint[];
+}
+
+export interface OperationTrend {
+  operation: Operation;
+  status: PerformanceTrendStatus;
+  recentAccuracy: number;
+  baselineAccuracy: number;
+  changePercentage: number;
+  attempts: number;
+  /**
+   * True for the operation with the lowest recent accuracy among operations with
+   * enough data to judge a trend. Set only when at least two operations qualify,
+   * so a single practiced operation is never labelled the weakest by default.
+   */
+  isWeakestTrend: boolean;
+  summary: string;
 }
 
 export interface PerformanceTrend {
@@ -108,6 +133,8 @@ export interface PerformanceTrend {
   changePercentage: number;
   summary: string;
   history: DailyChartPoint[];
+  /** One trend per operation, in add / subtract / multiply / divide order. */
+  operationTrends: OperationTrend[];
 }
 
 export interface ParentDashboardData {

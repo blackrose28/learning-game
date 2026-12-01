@@ -64,6 +64,9 @@ describe('Parent Dashboard Analytics (Task 5.2)', () => {
     // 6. Trend
     expect(data.trend.status).toBe('insufficient_data');
     expect(data.trend.history).toHaveLength(0);
+    expect(data.trend.operationTrends).toHaveLength(4);
+    expect(data.trend.operationTrends.every((t) => t.status === 'insufficient_data')).toBe(true);
+    expect(data.trend.operationTrends.every((t) => !t.isWeakestTrend)).toBe(true);
   });
 
   it('Question 1: Answers how much the child practiced today and overall', () => {
@@ -498,6 +501,172 @@ describe('Parent Dashboard Analytics (Task 5.2)', () => {
     expect(data.trend.history[0].accuracy).toBe(0.3333);
     expect(data.trend.history[1].date).toBe('2026-09-16');
     expect(data.trend.history[1].accuracy).toBe(0.8333);
+  });
+
+  it('Question 6: Splits the trend per operation so a dip cannot hide behind gains elsewhere', () => {
+    const makeAttempts = (
+      prefix: string,
+      operation: 'add' | 'subtract' | 'multiply',
+      skill: 'cross_10_addition' | 'basic_subtraction' | 'multiplication_below_10',
+      left: number,
+      right: number,
+      answer: number,
+      total: number,
+      correctCount: number,
+      date: string
+    ): Attempt[] =>
+      Array.from({ length: total }, (_, i) => ({
+        questionId: `${prefix}_${i}`,
+        operation,
+        left,
+        right,
+        answer,
+        selectedAnswer: i < correctCount ? answer : answer + 1,
+        correct: i < correctCount,
+        responseTimeMs: 2500,
+        skill,
+        hintUsed: false,
+        timestamp: `${date}T10:00:00.000Z`,
+      }));
+
+    const data = computeParentDashboardData({
+      profile: emptyProfile,
+      attempts: [
+        // 2026-09-14: addition 5/10, multiplication 9/10, subtraction only 4 attempts
+        ...makeAttempts('early_add', 'add', 'cross_10_addition', 8, 7, 15, 10, 5, '2026-09-14'),
+        ...makeAttempts(
+          'early_mul',
+          'multiply',
+          'multiplication_below_10',
+          3,
+          4,
+          12,
+          10,
+          9,
+          '2026-09-14'
+        ),
+        ...makeAttempts('early_sub', 'subtract', 'basic_subtraction', 9, 3, 6, 4, 2, '2026-09-14'),
+        // 2026-09-16: addition improves to 9/10, multiplication dips to 6/10
+        ...makeAttempts('recent_add', 'add', 'cross_10_addition', 8, 7, 15, 10, 9, '2026-09-16'),
+        ...makeAttempts(
+          'recent_mul',
+          'multiply',
+          'multiplication_below_10',
+          3,
+          4,
+          12,
+          10,
+          6,
+          '2026-09-16'
+        ),
+      ],
+      date: '2026-09-16',
+    });
+
+    // The blended overall trend reads steady; the split shows why.
+    expect(data.trend.status).toBe('steady');
+
+    const byOp = new Map(data.trend.operationTrends.map((t) => [t.operation, t]));
+    expect(data.trend.operationTrends).toHaveLength(4);
+    expect(byOp.get('add')).toMatchObject({
+      status: 'improving',
+      recentAccuracy: 0.9,
+      baselineAccuracy: 0.5,
+      changePercentage: 40,
+      isWeakestTrend: false,
+    });
+    expect(byOp.get('multiply')).toMatchObject({
+      status: 'declining',
+      recentAccuracy: 0.6,
+      baselineAccuracy: 0.9,
+      changePercentage: -30,
+      isWeakestTrend: true,
+    });
+    expect(byOp.get('multiply')?.summary).toContain('Multiplication has dipped');
+    expect(byOp.get('subtract')).toMatchObject({ status: 'insufficient_data', attempts: 4 });
+    expect(byOp.get('divide')).toMatchObject({ status: 'insufficient_data', attempts: 0 });
+
+    // Daily chart points carry the per-operation breakdown for the mini bars.
+    const firstDay = data.trend.history[0];
+    expect(firstDay.date).toBe('2026-09-14');
+    expect(firstDay.operations).toEqual([
+      { operation: 'add', attempts: 10, hits: 5, accuracy: 0.5 },
+      { operation: 'subtract', attempts: 4, hits: 2, accuracy: 0.5 },
+      { operation: 'multiply', attempts: 10, hits: 9, accuracy: 0.9 },
+    ]);
+    const lastDay = data.trend.history[data.trend.history.length - 1];
+    expect(lastDay.operations).toEqual([
+      { operation: 'add', attempts: 10, hits: 9, accuracy: 0.9 },
+      { operation: 'multiply', attempts: 10, hits: 6, accuracy: 0.6 },
+    ]);
+  });
+
+  it('Question 6: Does not label a lone practiced operation as the weakest trend', () => {
+    const attempts: Attempt[] = Array.from({ length: 12 }, (_, i) => ({
+      questionId: `solo_${i}`,
+      operation: 'add' as const,
+      left: 8,
+      right: 7,
+      answer: 15,
+      selectedAnswer: i < 6 ? 14 : 15,
+      correct: i >= 6,
+      responseTimeMs: 2500,
+      skill: 'cross_10_addition' as const,
+      hintUsed: false,
+      timestamp: '2026-09-16T10:00:00.000Z',
+    }));
+
+    const data = computeParentDashboardData({
+      profile: emptyProfile,
+      attempts,
+      date: '2026-09-16',
+    });
+
+    const addTrend = data.trend.operationTrends.find((t) => t.operation === 'add');
+    expect(addTrend?.status).toBe('improving');
+    expect(data.trend.operationTrends.every((t) => !t.isWeakestTrend)).toBe(true);
+  });
+
+  it('Question 6: Trend verdict matches the displayed percentage at the boundary', () => {
+    // The dashboard shows whole percentage points, so the verdict is judged
+    // on those same points: a -7.7% delta displays as -8% and must read
+    // Declining, while -6.7% displays as -7% and stays Steady.
+    const makeRun = (prefix: string, total: number, correctCount: number): Attempt[] =>
+      Array.from({ length: total }, (_, i) => ({
+        questionId: `${prefix}_${i}`,
+        operation: 'add' as const,
+        left: 8,
+        right: 7,
+        answer: 15,
+        selectedAnswer: i < correctCount ? 15 : 14,
+        correct: i < correctCount,
+        responseTimeMs: 2500,
+        skill: 'cross_10_addition' as const,
+        hintUsed: false,
+        timestamp: '2026-09-16T10:00:00.000Z',
+      }));
+
+    const dipping = computeParentDashboardData({
+      profile: emptyProfile,
+      // Baseline 47/58 (81%), recent 11/15 (73%): delta -7.7 points.
+      attempts: [...makeRun('dip_base', 58, 47), ...makeRun('dip_recent', 15, 11)],
+      date: '2026-09-16',
+    });
+    expect(dipping.trend.changePercentage).toBe(-8);
+    expect(dipping.trend.status).toBe('declining');
+    expect(dipping.trend.operationTrends.find((t) => t.operation === 'add')).toMatchObject({
+      changePercentage: -8,
+      status: 'declining',
+    });
+
+    const steady = computeParentDashboardData({
+      profile: emptyProfile,
+      // Baseline 40/50 (80%), recent 11/15 (73%): delta -6.7 points.
+      attempts: [...makeRun('steady_base', 50, 40), ...makeRun('steady_recent', 15, 11)],
+      date: '2026-09-16',
+    });
+    expect(steady.trend.changePercentage).toBe(-7);
+    expect(steady.trend.status).toBe('steady');
   });
 
   it('keeps reasoning mission arrows out of arithmetic accuracy and history', () => {

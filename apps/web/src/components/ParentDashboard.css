@@ -617,6 +617,86 @@
   color: #4b5563;
 }
 
+/* Per-operation trends under the blended chart */
+.operation-trends {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-top: 1px solid #e5e7eb;
+  padding-top: 12px;
+}
+
+.op-trend-row {
+  background: #f9fafb;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+
+.op-trend-row.weakest {
+  background: #fffbeb;
+  border-color: #f59e0b;
+}
+
+.op-trend-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.op-trend-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #1f2937;
+}
+
+.op-trend-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  height: 48px;
+  margin-top: 8px;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.op-trend-bar-slot {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  height: 100%;
+  gap: 4px;
+}
+
+.op-trend-bar {
+  width: 100%;
+  max-width: 28px;
+  background: linear-gradient(180deg, #3b82f6, #60a5fa);
+  border-radius: 3px 3px 0 0;
+  min-height: 3px;
+}
+
+.op-trend-bar.high {
+  background: linear-gradient(180deg, #10b981, #34d399);
+}
+
+.op-trend-bar.low {
+  background: linear-gradient(180deg, #f59e0b, #fbbf24);
+}
+
+.op-trend-bar.empty {
+  height: 3px;
+  background: #e5e7eb;
+}
+
+.op-trend-summary {
+  font-size: 12px;
+  color: #4b5563;
+  margin: 8px 0 0;
+}
+
 /* Today's Focus Card (Task 5.3) */
 .focus-card {
   background: linear-gradient(135deg, #eff6ff, #f0fdf4);

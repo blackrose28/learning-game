@@ -46,3 +46,40 @@ test('dashboard tabs switch between Today, Progress, Reasoning and Settings', as
   await expect(page.getByTestId('today-verdict')).toBeVisible();
   await expect(page.getByTestId('profiles-section')).toHaveCount(0);
 });
+
+test('Progress tab splits Improvement & History into per-operation trends', async ({ page }) => {
+  // Hold the dashboard hydration responses back so the sample toggle below
+  // lands while the initial load is still in flight. Regression: the stale
+  // hydration used to overwrite the sample preview (banner showing, live
+  // numbers underneath); the sample data must win.
+  for (const pattern of ['**/api/progress*', '**/api/missions/attempts*']) {
+    await page.route(pattern, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await route.continue();
+    });
+  }
+
+  await unlockParentDashboard(page);
+  await page.getByTestId('toggle-sample-data-btn').click();
+  await expect(page.getByTestId('sample-data-banner')).toContainText('129 attempts');
+
+  await page.getByTestId('dashboard-tab-progress').click();
+
+  // Sample multiplication dips 80% -> 40% and is called out as the weakest
+  // trend, even though the blended overall line only reads -25%.
+  await expect(page.getByTestId('operation-trends')).toBeVisible();
+  await expect(page.getByTestId('weakest-trend-callout')).toContainText(
+    'Multiplication has dipped -40%'
+  );
+  await expect(page.getByTestId('multiplication-trend-row')).toContainText('Declining');
+  // Addition slips 81% -> 73%: the row shows -8%, so its pill reads Declining.
+  await expect(page.getByTestId('addition-trend-row')).toContainText('dipped -8%');
+  await expect(page.getByTestId('division-trend-row')).toContainText('Steady');
+  await expect(page.getByTestId('multiplication-trend-bar-2026-09-16')).toBeVisible();
+
+  // Let the delayed hydration land; the sample preview must still be showing.
+  await page.waitForTimeout(2000);
+  await expect(page.getByTestId('weakest-trend-callout')).toContainText(
+    'Multiplication has dipped -40%'
+  );
+});
