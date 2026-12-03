@@ -47,6 +47,9 @@ export function createTestD1Database(applyMigration = true): D1Database {
     sqlite.exec(
       fs.readFileSync(path.resolve(__dirname, '../migrations/0007_reasoning_settings.sql'), 'utf8')
     );
+    sqlite.exec(
+      fs.readFileSync(path.resolve(__dirname, '../migrations/0008_parent_pin_hash.sql'), 'utf8')
+    );
   }
 
   const createPreparedStatement = (

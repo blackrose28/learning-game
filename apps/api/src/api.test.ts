@@ -27,6 +27,8 @@ interface ApiTestResponse {
     arrowsUsed: number;
   } | null;
   success?: boolean;
+  valid?: boolean;
+  locked?: boolean;
   accepted?: number;
   remainingArrows?: number;
   error?: string;
@@ -1106,6 +1108,161 @@ describe('Math Archer API Test Suite', () => {
         const newVerifyData = (await newVerifyRes.json()) as ApiTestResponse;
         expect(newVerifyData.valid).toBe(true);
         expect(newVerifyData.token).toBeDefined();
+      });
+
+      describe('Parent PIN hardening', () => {
+        interface ParentPinRow {
+          parent_pin: string | null;
+          parent_pin_hash: string | null;
+          parent_pin_salt: string | null;
+          pin_fail_count: number;
+          pin_locked_until: number | null;
+        }
+
+        async function pinRow(email: string): Promise<ParentPinRow> {
+          const row = await env.DB.prepare(
+            `SELECT parent_pin, parent_pin_hash, parent_pin_salt, pin_fail_count, pin_locked_until
+             FROM parents WHERE email = ?`
+          )
+            .bind(email)
+            .first<ParentPinRow>();
+          expect(row).not.toBeNull();
+          return row as ParentPinRow;
+        }
+
+        async function verifyPin(parentPin: string, parentId?: string): Promise<ApiTestResponse> {
+          const res = await worker.fetch(
+            new Request('https://api.math-archer.local/api/auth/parent/verify-pin', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ parentPin, parentId }),
+            }),
+            env
+          );
+          expect(res.status).toBe(200);
+          return (await res.json()) as ApiTestResponse;
+        }
+
+        it('stores a PBKDF2 hash instead of the plaintext PIN at registration', async () => {
+          const res = await worker.fetch(
+            new Request('https://api.math-archer.local/api/auth/parent/register', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                email: 'hashparent@example.com',
+                password: 'secretpassword',
+                name: 'Hash Parent',
+                parentPin: '2468',
+              }),
+            }),
+            env
+          );
+          expect(res.status).toBe(201);
+
+          const row = await pinRow('hashparent@example.com');
+          expect(row.parent_pin).toBeNull();
+          expect(row.parent_pin_hash).toBeTruthy();
+          expect(row.parent_pin_hash).not.toBe('2468');
+          expect(row.parent_pin_salt).toBeTruthy();
+
+          const data = (await res.clone().json()) as ApiTestResponse;
+          const ok = await verifyPin('2468', data.parent?.id);
+          expect(ok.valid).toBe(true);
+          const bad = await verifyPin('0000', data.parent?.id);
+          expect(bad.valid).toBe(false);
+          expect(bad.locked).toBe(false);
+        });
+
+        it('migrates a legacy plaintext PIN to a hash on first successful verify', async () => {
+          // Demo parent is seeded with plaintext PIN '1234' (migration 0002)
+          const before = await pinRow('parent@math-archer.local');
+          expect(before.parent_pin).toBe('1234');
+          expect(before.parent_pin_hash).toBeNull();
+
+          const ok = await verifyPin('1234');
+          expect(ok.valid).toBe(true);
+
+          const after = await pinRow('parent@math-archer.local');
+          expect(after.parent_pin).toBeNull();
+          expect(after.parent_pin_hash).toBeTruthy();
+          expect(after.parent_pin_salt).toBeTruthy();
+
+          // Hash path keeps working after migration
+          const again = await verifyPin('1234');
+          expect(again.valid).toBe(true);
+        });
+
+        it('locks PIN verification after 5 failures and unlocks after the lock expires', async () => {
+          for (let i = 0; i < 4; i++) {
+            const attempt = await verifyPin('0000');
+            expect(attempt.valid).toBe(false);
+            expect(attempt.locked).toBe(false);
+          }
+
+          const fifth = await verifyPin('0000');
+          expect(fifth.valid).toBe(false);
+          expect(fifth.locked).toBe(true);
+
+          // Correct PIN is rejected while locked
+          const duringLock = await verifyPin('1234');
+          expect(duringLock.valid).toBe(false);
+          expect(duringLock.locked).toBe(true);
+
+          const lockedRow = await pinRow('parent@math-archer.local');
+          expect(lockedRow.pin_locked_until).toBeGreaterThan(Date.now());
+
+          // Expire the lock; the correct PIN works again
+          await env.DB.prepare(
+            `UPDATE parents SET pin_locked_until = ? WHERE id = 'parent_default'`
+          )
+            .bind(Date.now() - 1000)
+            .run();
+          const afterExpiry = await verifyPin('1234');
+          expect(afterExpiry.valid).toBe(true);
+        });
+
+        it('resets the failure count after a successful verify', async () => {
+          for (let i = 0; i < 4; i++) {
+            await verifyPin('0000');
+          }
+          const ok = await verifyPin('1234');
+          expect(ok.valid).toBe(true);
+
+          const row = await pinRow('parent@math-archer.local');
+          expect(row.pin_fail_count).toBe(0);
+          expect(row.pin_locked_until).toBeNull();
+
+          // Four more failures after the reset still do not lock
+          for (let i = 0; i < 4; i++) {
+            const attempt = await verifyPin('0000');
+            expect(attempt.locked).toBe(false);
+          }
+        });
+
+        it('change-PIN writes a hash and clears the legacy plaintext', async () => {
+          const pAuth = await parentAuth(
+            'parent_default',
+            'parent@math-archer.local',
+            'Demo Parent'
+          );
+          const changeRes = await worker.fetch(
+            new Request('https://api.math-archer.local/api/parent/pin', {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json', ...pAuth },
+              body: JSON.stringify({ currentPin: '1234', newPin: '5678' }),
+            }),
+            env
+          );
+          expect(changeRes.status).toBe(200);
+
+          const row = await pinRow('parent@math-archer.local');
+          expect(row.parent_pin).toBeNull();
+          expect(row.parent_pin_hash).toBeTruthy();
+          expect(row.parent_pin_hash).not.toBe('5678');
+
+          const ok = await verifyPin('5678');
+          expect(ok.valid).toBe(true);
+        });
       });
 
       it('verifies parent PIN even when request carries a child Bearer token', async () => {

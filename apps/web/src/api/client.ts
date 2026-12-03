@@ -313,7 +313,7 @@ export class MathArcherApiClient {
   async verifyParentPin(
     parentPin: string,
     parentId?: string
-  ): Promise<{ valid: boolean; token?: string; parent?: ParentPublic }> {
+  ): Promise<{ valid: boolean; locked?: boolean; token?: string; parent?: ParentPublic }> {
     const res = await this.fetchFn(this.url('/api/auth/parent/verify-pin'), {
       method: 'POST',
       headers: this.getHeaders({ 'Content-Type': 'application/json' }),
@@ -325,7 +325,12 @@ export class MathArcherApiClient {
       throw new ApiError(err.message, res.status, err.code);
     }
 
-    const data = (await res.json()) as { valid: boolean; token?: string; parent?: ParentPublic };
+    const data = (await res.json()) as {
+      valid: boolean;
+      locked?: boolean;
+      token?: string;
+      parent?: ParentPublic;
+    };
     if (data.valid && data.token) {
       this.setAuthToken(data.token);
     }

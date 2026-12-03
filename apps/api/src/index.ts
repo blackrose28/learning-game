@@ -32,6 +32,8 @@ import {
   getParentByEmail,
   getParentById,
   updateParentPin,
+  attemptParentPin,
+  parentHasPin,
   createChildProfile,
   getChildrenForParent,
   getChildProfile,
@@ -235,7 +237,7 @@ export default {
               id: parentRecord.id,
               email: parentRecord.email,
               name: parentRecord.name,
-              hasPin: Boolean(parentRecord.parent_pin),
+              hasPin: parentHasPin(parentRecord),
             },
             children,
           },
@@ -280,13 +282,13 @@ export default {
         }
 
         const parentRecord = await getParentById(env.DB, parentId);
-        if (!parentRecord || !parentRecord.parent_pin) {
+        if (!parentRecord || !parentHasPin(parentRecord)) {
           return jsonResponse({ valid: false }, 200);
         }
 
-        const valid = parentRecord.parent_pin === body.parentPin.trim();
-        if (!valid) {
-          return jsonResponse({ valid: false }, 200);
+        const attempt = await attemptParentPin(env.DB, parentRecord, body.parentPin.trim());
+        if (!attempt.valid) {
+          return jsonResponse({ valid: false, locked: attempt.locked }, 200);
         }
 
         const token = await signToken(
@@ -404,7 +406,7 @@ export default {
                   id: parent.id,
                   email: parent.email,
                   name: parent.name,
-                  hasPin: Boolean(parent.parent_pin),
+                  hasPin: parentHasPin(parent),
                 }
               : { id: auth.sub, email: auth.email, name: auth.name, hasPin: false },
           });
@@ -565,12 +567,18 @@ export default {
             return errorResponse('NOT_FOUND', 'Parent record not found', 404);
           }
 
-          if (
-            parentRecord.parent_pin &&
-            body.currentPin !== undefined &&
-            body.currentPin.trim() !== parentRecord.parent_pin
-          ) {
-            return errorResponse('INCORRECT_PIN', 'Current PIN is incorrect', 400);
+          if (parentHasPin(parentRecord) && body.currentPin !== undefined) {
+            const attempt = await attemptParentPin(env.DB, parentRecord, body.currentPin.trim());
+            if (attempt.locked) {
+              return errorResponse(
+                'PIN_LOCKED',
+                'Too many incorrect PIN attempts. Please wait a few minutes and try again.',
+                429
+              );
+            }
+            if (!attempt.valid) {
+              return errorResponse('INCORRECT_PIN', 'Current PIN is incorrect', 400);
+            }
           }
 
           const updated = await updateParentPin(env.DB, parentId, body.newPin.trim());

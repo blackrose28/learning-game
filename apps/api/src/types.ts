@@ -22,6 +22,10 @@ export interface ParentRecord {
   salt: string;
   name: string;
   parent_pin?: string | null;
+  parent_pin_hash?: string | null;
+  parent_pin_salt?: string | null;
+  pin_fail_count?: number;
+  pin_locked_until?: number | null;
   created_at: string;
   updated_at: string;
 }

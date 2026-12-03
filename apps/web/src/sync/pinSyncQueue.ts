@@ -3,6 +3,16 @@ import { MathArcherApiClient, ApiError } from '../api/client';
 
 export const PIN_QUEUE_STORAGE_KEY = 'math_archer_parent_pin_sync_queue';
 
+/**
+ * A queued offline PIN change necessarily carries the new PIN (and the
+ * current PIN, for the server's current-PIN check and re-auth) in
+ * plaintext JSON: the values must be sent to the server at the next
+ * sync, and any encryption key stored beside them would be readable
+ * too. The exposure window is transient by design — only between an
+ * offline change and the next successful sync, which flushes eagerly
+ * on unlock/online. At rest (no pending change) the device holds only
+ * the salted verifier in pinVerifier.ts, never the PIN.
+ */
 export interface QueuedPinChange {
   newPin: string;
   currentPin?: string;

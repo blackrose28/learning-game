@@ -28,6 +28,93 @@ import {
   type PracticeRecommendation,
 } from '@math-archer/learning-engine';
 import type { ParentRecord, ParentPublic, ChildProfileRecord, ChildPublicProfile } from './types';
+import { hashPassword, verifyPassword } from './auth';
+
+/** Failed PIN verifications allowed before the PIN locks. */
+export const PIN_MAX_FAILURES = 5;
+/** How long PIN verification stays locked after too many failures. */
+export const PIN_LOCK_MS = 5 * 60 * 1000;
+
+export function parentHasPin(parent: ParentRecord): boolean {
+  return Boolean(parent.parent_pin_hash || parent.parent_pin);
+}
+
+export interface PinAttemptResult {
+  valid: boolean;
+  locked: boolean;
+}
+
+/**
+ * Verify a parent PIN attempt with throttling.
+ *
+ * Hashed records verify against the PBKDF2 hash. Legacy plaintext records
+ * verify once against the stored PIN and are immediately migrated to a
+ * hash (plaintext nulled), so existing family devices are never locked
+ * out by the upgrade. Failures increment a counter; reaching
+ * PIN_MAX_FAILURES locks verification for PIN_LOCK_MS. While locked,
+ * attempts are rejected without comparing. Success resets the counter.
+ */
+export async function attemptParentPin(
+  db: D1Database,
+  parent: ParentRecord,
+  pin: string,
+  now: number = Date.now()
+): Promise<PinAttemptResult> {
+  if (parent.pin_locked_until && parent.pin_locked_until > now) {
+    return { valid: false, locked: true };
+  }
+
+  let valid = false;
+  let migrated = false;
+  if (parent.parent_pin_hash && parent.parent_pin_salt) {
+    valid = await verifyPassword(pin, parent.parent_pin_hash, parent.parent_pin_salt);
+  } else if (parent.parent_pin) {
+    valid = pin === parent.parent_pin;
+    migrated = valid;
+  }
+
+  const nowIso = new Date(now).toISOString();
+
+  if (valid) {
+    if (migrated) {
+      const { hash, salt } = await hashPassword(pin);
+      await db
+        .prepare(
+          `UPDATE parents
+           SET parent_pin_hash = ?, parent_pin_salt = ?, parent_pin = NULL,
+               pin_fail_count = 0, pin_locked_until = NULL, updated_at = ?
+           WHERE id = ?`
+        )
+        .bind(hash, salt, nowIso, parent.id)
+        .run();
+    } else if ((parent.pin_fail_count ?? 0) > 0 || parent.pin_locked_until) {
+      await db
+        .prepare(
+          `UPDATE parents SET pin_fail_count = 0, pin_locked_until = NULL, updated_at = ? WHERE id = ?`
+        )
+        .bind(nowIso, parent.id)
+        .run();
+    }
+    return { valid: true, locked: false };
+  }
+
+  const failCount = (parent.pin_fail_count ?? 0) + 1;
+  if (failCount >= PIN_MAX_FAILURES) {
+    await db
+      .prepare(
+        `UPDATE parents SET pin_fail_count = 0, pin_locked_until = ?, updated_at = ? WHERE id = ?`
+      )
+      .bind(now + PIN_LOCK_MS, nowIso, parent.id)
+      .run();
+    return { valid: false, locked: true };
+  }
+
+  await db
+    .prepare(`UPDATE parents SET pin_fail_count = ?, updated_at = ? WHERE id = ?`)
+    .bind(failCount, nowIso, parent.id)
+    .run();
+  return { valid: false, locked: false };
+}
 
 export class DailyLimitError extends Error {
   constructor(message = 'Daily limit of 50 arrows reached for this calendar day') {
@@ -794,11 +881,12 @@ export async function createParent(
 ): Promise<ParentPublic> {
   const id = data.id || `parent_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   const now = new Date().toISOString();
+  const pinHash = data.parentPin?.trim() ? await hashPassword(data.parentPin.trim()) : null;
 
   await db
     .prepare(
-      `INSERT INTO parents (id, email, password_hash, salt, name, parent_pin, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO parents (id, email, password_hash, salt, name, parent_pin, parent_pin_hash, parent_pin_salt, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .bind(
       id,
@@ -806,7 +894,9 @@ export async function createParent(
       data.passwordHash,
       data.salt,
       data.name.trim(),
-      data.parentPin?.trim() || null,
+      null,
+      pinHash?.hash ?? null,
+      pinHash?.salt ?? null,
       now,
       now
     )
@@ -816,7 +906,7 @@ export async function createParent(
     id,
     email: data.email.toLowerCase().trim(),
     name: data.name.trim(),
-    hasPin: Boolean(data.parentPin && data.parentPin.trim()),
+    hasPin: Boolean(pinHash),
   };
 }
 
@@ -840,9 +930,15 @@ export async function updateParentPin(
   newPin: string
 ): Promise<ParentRecord | null> {
   const now = new Date().toISOString();
+  const { hash, salt } = await hashPassword(newPin.trim());
   await db
-    .prepare(`UPDATE parents SET parent_pin = ?, updated_at = ? WHERE id = ?`)
-    .bind(newPin.trim(), now, parentId)
+    .prepare(
+      `UPDATE parents
+       SET parent_pin_hash = ?, parent_pin_salt = ?, parent_pin = NULL,
+           pin_fail_count = 0, pin_locked_until = NULL, updated_at = ?
+       WHERE id = ?`
+    )
+    .bind(hash, salt, now, parentId)
     .run();
   return getParentById(db, parentId);
 }

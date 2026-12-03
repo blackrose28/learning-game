@@ -8,7 +8,7 @@ interface ParentGateProps {
 }
 
 export const ParentGate: React.FC<ParentGateProps> = ({ onSuccess, onCancel }) => {
-  const { unlockParentWithPin, unlockParentWithCredentials, isLoading } = useAuth();
+  const { unlockParentWithPin, unlockParentWithCredentials, isLoading, isPinLocked } = useAuth();
   const [pin, setPin] = useState<string>('');
   const [usePasswordMode, setUsePasswordMode] = useState<boolean>(false);
   const [email, setEmail] = useState<string>('parent@math-archer.local');
@@ -65,9 +65,11 @@ export const ParentGate: React.FC<ParentGateProps> = ({ onSuccess, onCancel }) =
           parents. Please enter your 4-digit Parent PIN to continue.
         </p>
 
-        {errorMessage && (
+        {(isPinLocked || errorMessage) && (
           <div className="parent-gate-error" data-testid="parent-gate-error">
-            {errorMessage}
+            {isPinLocked
+              ? 'Too many incorrect PIN attempts. Please wait a few minutes and try again.'
+              : errorMessage}
           </div>
         )}
 

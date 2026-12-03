@@ -7,6 +7,7 @@ import {
   type ChildPublicProfile,
   type ParentPublic,
 } from '../api/client';
+import { migrateLegacyPin, storePinVerifier, verifyPinLocally } from './pinVerifier';
 import {
   loadQueuedPinChange,
   enqueuePinChange,
@@ -18,7 +19,7 @@ export interface AuthContextValue {
   currentMode: 'child' | 'parent';
   activeChild: ChildPublicProfile;
   parentUser: ParentPublic | null;
-  parentPin: string;
+  isPinLocked: boolean;
   isParentUnlocked: boolean;
   availableChildren: ChildPublicProfile[];
   apiClient: MathArcherApiClient;
@@ -106,13 +107,13 @@ export const AuthProvider: React.FC<{
     }
   });
 
-  const [parentPin, setParentPin] = useState<string>(() => {
-    try {
-      return localStorage.getItem('math_archer_parent_pin') || '1234';
-    } catch {
-      return '1234';
-    }
-  });
+  const [isPinLocked, setIsPinLocked] = useState<boolean>(false);
+
+  // Migrate any legacy plaintext PIN key to a verifier on startup so the
+  // plaintext does not linger even if the parent never unlocks.
+  useEffect(() => {
+    void migrateLegacyPin();
+  }, []);
 
   const [isParentUnlocked, setIsParentUnlocked] = useState<boolean>(false);
   const [availableChildren, setAvailableChildren] = useState<ChildPublicProfile[]>([
@@ -351,6 +352,7 @@ export const AuthProvider: React.FC<{
           queued && pin === queued.newPin && queued.currentPin ? queued.currentPin : pin;
         const res = await apiClient.verifyParentPin(pinToVerify, parentId);
         if (res.valid) {
+          setIsPinLocked(false);
           if (res.token) {
             apiClient.setAuthToken(res.token);
             setAuthToken(res.token);
@@ -372,7 +374,13 @@ export const AuthProvider: React.FC<{
           }
           return true;
         }
-        setError('Incorrect Parent PIN. Please try again.');
+        if (res.locked) {
+          setIsPinLocked(true);
+          setError('Too many incorrect PIN attempts. Please wait a few minutes and try again.');
+        } else {
+          setIsPinLocked(false);
+          setError('Incorrect Parent PIN. Please try again.');
+        }
         setIsLoading(false);
         return false;
       } catch (err: unknown) {
@@ -383,7 +391,7 @@ export const AuthProvider: React.FC<{
           return false;
         }
         // Fallback for local demo PIN only if offline/unreachable
-        if (pin === parentPin) {
+        if (await verifyPinLocally(pin)) {
           setIsParentUnlocked(true);
           setCurrentMode('parent');
           setIsLoading(false);
@@ -394,7 +402,7 @@ export const AuthProvider: React.FC<{
         return false;
       }
     },
-    [apiClient, activeChild?.parentId, parentUser?.id, parentPin, refreshChildren]
+    [apiClient, activeChild?.parentId, parentUser?.id, refreshChildren]
   );
 
   const unlockParentWithCredentials = useCallback(
@@ -410,6 +418,7 @@ export const AuthProvider: React.FC<{
           reconcileActiveChild(res.children);
         }
         setIsParentUnlocked(true);
+        setIsPinLocked(false);
         setCurrentMode('parent');
         setIsLoading(false);
         flushPinSync();
@@ -438,12 +447,7 @@ export const AuthProvider: React.FC<{
         setParentUser(res.parent);
         setAuthToken(res.token);
         if (data.parentPin) {
-          setParentPin(data.parentPin);
-          try {
-            localStorage.setItem('math_archer_parent_pin', data.parentPin);
-          } catch {
-            // ignore
-          }
+          await storePinVerifier(data.parentPin);
         }
         setIsParentUnlocked(true);
         setCurrentMode('parent');
@@ -468,12 +472,8 @@ export const AuthProvider: React.FC<{
         if (res.parent) {
           setParentUser(res.parent);
         }
-        setParentPin(newPin);
-        try {
-          localStorage.setItem('math_archer_parent_pin', newPin);
-        } catch {
-          // ignore
-        }
+        setIsPinLocked(false);
+        await storePinVerifier(newPin);
         clearQueuedPinChange();
         setHasPendingPinSync(false);
         setIsLoading(false);
@@ -485,7 +485,7 @@ export const AuthProvider: React.FC<{
           throw err;
         }
         // Local fallback (offline/demo)
-        if (currentPin && currentPin !== parentPin) {
+        if (currentPin && !(await verifyPinLocally(currentPin))) {
           const msg = 'Current PIN is incorrect';
           setError(msg);
           setIsLoading(false);
@@ -497,20 +497,15 @@ export const AuthProvider: React.FC<{
           setIsLoading(false);
           throw new Error(msg);
         }
-        setParentPin(newPin);
-        try {
-          localStorage.setItem('math_archer_parent_pin', newPin);
-        } catch {
-          // ignore
-        }
-        enqueuePinChange({ newPin, currentPin: currentPin ?? parentPin });
+        await storePinVerifier(newPin);
+        enqueuePinChange({ newPin, currentPin });
         setHasPendingPinSync(true);
         setParentUser((prev) => (prev ? { ...prev, hasPin: true } : prev));
         setIsLoading(false);
         return true;
       }
     },
-    [apiClient, parentPin]
+    [apiClient]
   );
 
   const lockParent = useCallback(() => {
@@ -678,7 +673,7 @@ export const AuthProvider: React.FC<{
     currentMode,
     activeChild,
     parentUser,
-    parentPin,
+    isPinLocked,
     isParentUnlocked,
     availableChildren,
     apiClient,

@@ -10,6 +10,20 @@ import {
   clearQueuedPinChange,
   enqueuePinChange,
 } from './pinSyncQueue';
+import {
+  PIN_VERIFIER_STORAGE_KEY,
+  storePinVerifier,
+  verifyPinLocally,
+} from '../context/pinVerifier';
+
+function expectNoStoredValueEquals(pin: string) {
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    if (key) {
+      expect(localStorage.getItem(key)).not.toBe(pin);
+    }
+  }
+}
 
 describe('Item 7: Offline Parent PIN Change Sync Queue', () => {
   beforeEach(() => {
@@ -47,7 +61,7 @@ describe('Item 7: Offline Parent PIN Change Sync Queue', () => {
     let capturedAuth: ReturnType<typeof useAuth> | null = null;
     const TestConsumer = () => {
       capturedAuth = useAuth();
-      return <div>PIN: {capturedAuth.parentPin}</div>;
+      return <div>Pending: {capturedAuth.hasPendingPinSync ? 'YES' : 'NO'}</div>;
     };
 
     render(
@@ -56,9 +70,8 @@ describe('Item 7: Offline Parent PIN Change Sync Queue', () => {
       </AuthProvider>
     );
 
-    await waitFor(() => {
-      expect(capturedAuth?.parentPin).toBe('1234');
-    });
+    // Fresh device: the demo PIN verifies offline until a real one is set
+    await expect(verifyPinLocally('1234')).resolves.toBe(true);
 
     // Change PIN online
     let result = false;
@@ -68,8 +81,12 @@ describe('Item 7: Offline Parent PIN Change Sync Queue', () => {
 
     expect(result).toBe(true);
     expect(changePinMock).toHaveBeenCalledWith({ newPin: '4321', currentPin: '1234' });
-    expect(localStorage.getItem('math_archer_parent_pin')).toBe('4321');
-    expect(capturedAuth!.parentPin).toBe('4321');
+    // Only a salted verifier is stored — never the PIN itself
+    expect(localStorage.getItem('math_archer_parent_pin')).toBeNull();
+    expect(localStorage.getItem(PIN_VERIFIER_STORAGE_KEY)).not.toBeNull();
+    await expect(verifyPinLocally('4321')).resolves.toBe(true);
+    await expect(verifyPinLocally('1234')).resolves.toBe(false);
+    expectNoStoredValueEquals('4321');
 
     // Queue must be empty because sync succeeded immediately
     expect(loadQueuedPinChange()).toBeNull();
@@ -85,12 +102,7 @@ describe('Item 7: Offline Parent PIN Change Sync Queue', () => {
     let capturedAuth: ReturnType<typeof useAuth> | null = null;
     const TestConsumer = () => {
       capturedAuth = useAuth();
-      return (
-        <div>
-          <span>PIN: {capturedAuth.parentPin}</span>
-          <span>Pending: {capturedAuth.hasPendingPinSync ? 'YES' : 'NO'}</span>
-        </div>
-      );
+      return <div>Pending: {capturedAuth.hasPendingPinSync ? 'YES' : 'NO'}</div>;
     };
 
     render(
@@ -99,10 +111,6 @@ describe('Item 7: Offline Parent PIN Change Sync Queue', () => {
       </AuthProvider>
     );
 
-    await waitFor(() => {
-      expect(capturedAuth!.parentPin).toBe('1234');
-    });
-
     // Change PIN while offline
     let result = false;
     await act(async () => {
@@ -110,9 +118,10 @@ describe('Item 7: Offline Parent PIN Change Sync Queue', () => {
     });
 
     expect(result).toBe(true);
-    // Local PIN is updated
-    expect(capturedAuth!.parentPin).toBe('9876');
-    expect(localStorage.getItem('math_archer_parent_pin')).toBe('9876');
+    // Local verifier now matches the new PIN; no plaintext key is stored
+    expect(localStorage.getItem('math_archer_parent_pin')).toBeNull();
+    await expect(verifyPinLocally('9876')).resolves.toBe(true);
+    await expect(verifyPinLocally('1234')).resolves.toBe(false);
 
     // Queued in storage
     const queued = loadQueuedPinChange();
@@ -129,7 +138,7 @@ describe('Item 7: Offline Parent PIN Change Sync Queue', () => {
     let capturedAuth: ReturnType<typeof useAuth> | null = null;
     const TestConsumer = () => {
       capturedAuth = useAuth();
-      return <div>PIN: {capturedAuth.parentPin}</div>;
+      return <div>Pending: {capturedAuth.hasPendingPinSync ? 'YES' : 'NO'}</div>;
     };
 
     render(
@@ -137,10 +146,6 @@ describe('Item 7: Offline Parent PIN Change Sync Queue', () => {
         <TestConsumer />
       </AuthProvider>
     );
-
-    await waitFor(() => {
-      expect(capturedAuth!.parentPin).toBe('1234');
-    });
 
     // 1. Incorrect current PIN
     let err1: Error | null = null;
@@ -153,7 +158,7 @@ describe('Item 7: Offline Parent PIN Change Sync Queue', () => {
     });
     expect(err1!.message).toMatch(/Current PIN is incorrect/i);
     expect(loadQueuedPinChange()).toBeNull();
-    expect(capturedAuth!.parentPin).toBe('1234');
+    await expect(verifyPinLocally('1234')).resolves.toBe(true);
 
     // 2. Malformed new PIN (not 4 digits)
     let err2: Error | null = null;
@@ -166,7 +171,8 @@ describe('Item 7: Offline Parent PIN Change Sync Queue', () => {
     });
     expect(err2!.message).toMatch(/PIN must be exactly 4 digits/i);
     expect(loadQueuedPinChange()).toBeNull();
-    expect(capturedAuth!.parentPin).toBe('1234');
+    await expect(verifyPinLocally('1234')).resolves.toBe(true);
+    expect(localStorage.getItem('math_archer_parent_pin')).toBeNull();
   });
 
   it('automatically pushes queued PIN change to server when online event fires', async () => {
@@ -316,7 +322,8 @@ describe('Item 7: Offline Parent PIN Change Sync Queue', () => {
       );
     });
 
-    expect(localStorage.getItem('math_archer_parent_pin')).toBe('8888');
+    expect(localStorage.getItem('math_archer_parent_pin')).toBeNull();
+    await expect(verifyPinLocally('8888')).resolves.toBe(true);
     const queued = loadQueuedPinChange();
     expect(queued?.newPin).toBe('8888');
     expect(queued?.currentPin).toBe('1234');
@@ -372,6 +379,81 @@ describe('Item 7: Offline Parent PIN Change Sync Queue', () => {
         currentPin: '1234',
       });
       expect(serverPin).toBe('6543');
+    });
+  });
+
+  it('migrates a legacy plaintext PIN to a verifier on startup', async () => {
+    localStorage.setItem('math_archer_parent_pin', '2468');
+
+    const mockApiClient = new MathArcherApiClient();
+    render(
+      <AuthProvider apiClient={mockApiClient}>
+        <div>ready</div>
+      </AuthProvider>
+    );
+
+    await waitFor(() => {
+      expect(localStorage.getItem('math_archer_parent_pin')).toBeNull();
+      expect(localStorage.getItem(PIN_VERIFIER_STORAGE_KEY)).not.toBeNull();
+    });
+
+    await expect(verifyPinLocally('2468')).resolves.toBe(true);
+    await expect(verifyPinLocally('0000')).resolves.toBe(false);
+    expectNoStoredValueEquals('2468');
+  });
+
+  it('unlocks offline against the verifier and rejects a wrong PIN', async () => {
+    await storePinVerifier('2468');
+
+    const mockApiClient = new MathArcherApiClient();
+    // Server unreachable: fetch-level failure, not an explicit rejection
+    mockApiClient.verifyParentPin = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
+
+    let capturedAuth: ReturnType<typeof useAuth> | null = null;
+    const TestConsumer = () => {
+      capturedAuth = useAuth();
+      return <div>Unlocked: {capturedAuth.isParentUnlocked ? 'YES' : 'NO'}</div>;
+    };
+
+    render(
+      <AuthProvider apiClient={mockApiClient}>
+        <TestConsumer />
+      </AuthProvider>
+    );
+
+    let wrongResult = true;
+    await act(async () => {
+      wrongResult = (await capturedAuth?.unlockParentWithPin('0000')) ?? true;
+    });
+    expect(wrongResult).toBe(false);
+    expect(capturedAuth!.isParentUnlocked).toBe(false);
+
+    let okResult = false;
+    await act(async () => {
+      okResult = (await capturedAuth?.unlockParentWithPin('2468')) ?? false;
+    });
+    expect(okResult).toBe(true);
+    expect(capturedAuth!.isParentUnlocked).toBe(true);
+  });
+
+  it('shows the lock message when the server reports the PIN is locked', async () => {
+    const mockApiClient = new MathArcherApiClient();
+    mockApiClient.verifyParentPin = vi.fn().mockResolvedValue({ valid: false, locked: true });
+
+    render(
+      <AuthProvider apiClient={mockApiClient}>
+        <ParentGate />
+      </AuthProvider>
+    );
+
+    await screen.findByTestId('keypad-grid');
+    fireEvent.click(screen.getByTestId('keypad-1'));
+    fireEvent.click(screen.getByTestId('keypad-2'));
+    fireEvent.click(screen.getByTestId('keypad-3'));
+    fireEvent.click(screen.getByTestId('keypad-4'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('parent-gate-error')).toHaveTextContent(/too many incorrect/i);
     });
   });
 });
