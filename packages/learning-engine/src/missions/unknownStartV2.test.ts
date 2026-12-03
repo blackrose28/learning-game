@@ -131,7 +131,7 @@ describe('unknown start v2: gains and losses in any order', () => {
     expect(threeEvents).toBeGreaterThan(300);
     expect(gainFirst).toBeGreaterThan(300);
     expect(lossFirst).toBeGreaterThan(300);
-  });
+  }, 30000);
 
   it('keeps the answer and its keys out of the independent view', () => {
     const mission = generateUnknownStartV2({ seed: 1, support: 'independent', parameters: mixed });

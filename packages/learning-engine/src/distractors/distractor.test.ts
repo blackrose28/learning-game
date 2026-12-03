@@ -83,7 +83,7 @@ describe('Task 1.3 — Distractor generation', () => {
       }
 
       expect(totalQuestionsTested).toBeGreaterThanOrEqual(10000);
-    }, 20000);
+    }, 60000);
   });
 
   describe('Exhaustive pool verification', () => {

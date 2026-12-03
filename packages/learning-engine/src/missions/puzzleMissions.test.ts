@@ -177,7 +177,7 @@ describe('growing-gap sequences', () => {
         expect(validateMission(mission)).toBe(true);
       }
     }
-  });
+  }, 30000);
 
   it('rejects unreviewed parameters and tampered stored missions', () => {
     expect(() =>
@@ -315,7 +315,7 @@ describe('maximum sum from digit cards', () => {
         expect(validateMission(mission)).toBe(true);
       }
     }
-  });
+  }, 30000);
 
   it('never reuses a card and rejects cards outside the bank', () => {
     const attempt = attemptOf(

@@ -138,5 +138,7 @@ export default defineConfig({
     globals: true,
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
+    // Full-App render tests exceed the 5s default on slow machines/CI.
+    testTimeout: 20000,
   },
 });

@@ -9,7 +9,11 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
-  workers: process.env.CI ? 1 : undefined,
+  // Specs share one demo child record on the API server and set its
+  // reasoning settings / animation speed per spec, so parallel workers
+  // race each other (adventure-mission enables missions that
+  // projectile-impact disables). Run serially everywhere, as CI already did.
+  workers: 1,
   reporter: 'list',
   use: {
     baseURL: 'http://localhost:3010',
