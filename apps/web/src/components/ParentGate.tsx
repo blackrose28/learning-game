@@ -8,7 +8,7 @@ interface ParentGateProps {
 }
 
 export const ParentGate: React.FC<ParentGateProps> = ({ onSuccess, onCancel }) => {
-  const { unlockParentWithPin, unlockParentWithCredentials, isLoading, parentPin } = useAuth();
+  const { unlockParentWithPin, unlockParentWithCredentials, isLoading } = useAuth();
   const [pin, setPin] = useState<string>('');
   const [usePasswordMode, setUsePasswordMode] = useState<boolean>(false);
   const [email, setEmail] = useState<string>('parent@math-archer.local');
@@ -127,11 +127,6 @@ export const ParentGate: React.FC<ParentGateProps> = ({ onSuccess, onCancel }) =
               >
                 ⌫
               </button>
-            </div>
-
-            <div className="hint-pill" data-testid="parent-pin-hint">
-              💡 {parentPin === '1234' ? 'Demo Parent PIN' : 'Parent PIN'}:{' '}
-              <strong>{parentPin || '1234'}</strong>
             </div>
 
             <button

@@ -171,15 +171,3 @@
   cursor: pointer;
   margin-top: 8px;
 }
-
-.hint-pill {
-  display: inline-block;
-  background: #f0fdf4;
-  border: 1px solid #bbf7d0;
-  color: #166534;
-  padding: 4px 10px;
-  border-radius: 9999px;
-  font-size: 12px;
-  font-weight: 600;
-  margin-top: 10px;
-}

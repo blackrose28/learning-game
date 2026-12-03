@@ -98,8 +98,9 @@ describe('ParentGate Component (Task 7.2)', () => {
       </AuthProvider>
     );
 
-    // Hint should now reflect the updated PIN
-    expect(screen.getByTestId('parent-pin-hint')).toHaveTextContent('5678');
+    // The gate must never display the PIN (the child uses this same device)
+    expect(screen.queryByTestId('parent-pin-hint')).not.toBeInTheDocument();
+    expect(screen.queryByText('5678')).not.toBeInTheDocument();
 
     // Entering old PIN (1234) should fail
     fireEvent.click(screen.getByTestId('keypad-1'));
