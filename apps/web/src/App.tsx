@@ -15,7 +15,7 @@ import {
 } from '@math-archer/learning-engine';
 import { completeAdventureMission, isAdventureMissionDue } from './adventureMission';
 import { ReasoningTraining } from './components/ReasoningTraining';
-import { GameScreen } from './components/GameScreen';
+import { GameScreen, type GameMode } from './components/GameScreen';
 import { ParentDashboard } from './components/ParentDashboard';
 import { ParentGate } from './components/ParentGate';
 import { ChildProfilePicker, AVATAR_MAP } from './components/ChildProfilePicker';
@@ -53,7 +53,9 @@ export const AppContent: React.FC = () => {
   const [isMuted, setIsMuted] = useState<boolean>(() => audioFx.getIsMuted());
   const [reasoningOpen, setReasoningOpen] = useState(false);
   const [challengeOpen, setChallengeOpen] = useState(false);
-  const [returnToTraining, setReturnToTraining] = useState(false);
+  // App owns the game mode: GameScreen reports tab changes up, so returning from
+  // reasoning training lands in Training but a later Adventure tap sticks.
+  const [gameMode, setGameMode] = useState<GameMode>('adventure');
   const [missionOpen, setMissionOpen] = useState(false);
   // Set when the child pauses or declines, so the same mission is not re-offered on this page.
   const [missionDeferred, setMissionDeferred] = useState(false);
@@ -72,7 +74,7 @@ export const AppContent: React.FC = () => {
   useEffect(() => {
     setReasoningOpen(false);
     setChallengeOpen(false);
-    setReturnToTraining(false);
+    setGameMode('adventure');
     setMissionOpen(false);
     setMissionDeferred(false);
   }, [activeChild.id]);
@@ -550,7 +552,7 @@ export const AppContent: React.FC = () => {
             api={apiClient}
             onBack={() => {
               setChallengeOpen(false);
-              setReturnToTraining(true);
+              setGameMode('training');
             }}
           />
         ) : missionOpen && reasoningEnabled && !reasoningOpen ? (
@@ -592,18 +594,19 @@ export const AppContent: React.FC = () => {
             api={apiClient}
             onBack={() => {
               setReasoningOpen(false);
-              setReturnToTraining(true);
+              setGameMode('training');
             }}
           />
         ) : (
           <GameScreen
             key={`${activeChild.id}_${syncTick}`}
             playerId={activeChild.id}
-            mode={returnToTraining ? 'training' : 'adventure'}
+            mode={gameMode}
+            onModeChange={setGameMode}
             onReasoningTraining={reasoningEnabled ? () => setReasoningOpen(true) : undefined}
             onReasoningChallenge={reasoningEnabled ? () => setChallengeOpen(true) : undefined}
             missionOffer={
-              reasoningSettings && !missionDeferred && !returnToTraining
+              reasoningSettings && !missionDeferred && gameMode === 'adventure'
                 ? {
                     isDue: (session) =>
                       isAdventureMissionDue(

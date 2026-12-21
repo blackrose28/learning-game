@@ -192,6 +192,22 @@ describe('reasoning Training entry', () => {
     expect(screen.getByText('Số liền sau của 7 là số nào?')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Bắt đầu' })).not.toBeInTheDocument();
   });
+  it('stays in Adventure after returning from reasoning Training and shooting an arrow', () => {
+    saveReasoningSettings('player-local', {
+      schemaVersion: 1,
+      enabledFamilies: ['instruction_chain'],
+    });
+    render(<App />);
+    fireEvent.click(screen.getByTestId('mode-tab-training'));
+    fireEvent.click(screen.getByRole('button', { name: /Đọc đề, chọn bước/ }));
+    fireEvent.click(screen.getByRole('button', { name: '← Về luyện tính' }));
+    expect(screen.getByTestId('training-mode-banner')).toBeVisible();
+    fireEvent.click(screen.getByTestId('mode-tab-adventure'));
+    expect(screen.getByTestId('mode-tab-adventure')).toHaveClass('active');
+    fireEvent.click(screen.getByTestId('choice-fire'));
+    expect(screen.getByTestId('mode-tab-adventure')).toHaveClass('active');
+    expect(screen.getByTestId('mode-tab-training')).not.toHaveClass('active');
+  });
   it('keeps reasoning unavailable for a child who has not opted in', () => {
     render(<App />);
     fireEvent.click(screen.getByTestId('mode-tab-training'));

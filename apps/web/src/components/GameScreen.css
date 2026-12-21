@@ -1813,24 +1813,35 @@ body.controller-active :focus-visible,
 
   .archer-stage,
   .archer-header {
+    margin-bottom: 0;
+  }
+
+  .range-switcher-bar {
+    gap: 4px;
+    padding: 2px 6px;
     margin-bottom: 2px;
+  }
+
+  .switcher-pill {
+    padding: 2px 8px;
+    font-size: 11px;
   }
 
   .character-graphic {
-    width: clamp(44px, 6.5vh, 64px);
-    height: clamp(38px, 5.5vh, 54px);
+    width: clamp(38px, 5.2vh, 54px);
+    height: clamp(33px, 4.5vh, 46px);
   }
 
   .target-card {
-    padding: clamp(4px, 1.2vh, 10px) 8px;
-    margin-bottom: 2px;
+    padding: clamp(2px, 0.8vh, 6px) 8px;
+    margin-bottom: 0;
     max-width: 100%;
     border-radius: 12px;
   }
 
   .target-face {
-    width: clamp(62px, 10vh, 115px);
-    height: clamp(62px, 10vh, 115px);
+    width: clamp(54px, 8vh, 88px);
+    height: clamp(54px, 8vh, 88px);
     margin-bottom: 2px;
   }
 
@@ -1852,10 +1863,10 @@ body.controller-active :focus-visible,
   }
 
   .feedback-banner {
-    padding: 2px 8px;
+    padding: 1px 8px;
     font-size: 12px;
-    margin-bottom: 2px;
-    min-height: 22px;
+    margin-bottom: 1px;
+    min-height: 20px;
   }
 
   .range-meta-row {
@@ -3561,5 +3572,18 @@ body.controller-active :focus-visible,
   .training-skill-select {
     padding: 3px 6px !important;
     font-size: 11px !important;
+  }
+}
+
+/* Short portrait phones: keep the help/meta row inside the range column. */
+@media (orientation: portrait) and (max-height: 700px) {
+  .character-graphic {
+    width: 34px !important;
+    height: 30px !important;
+  }
+
+  .target-face {
+    width: 48px !important;
+    height: 48px !important;
   }
 }
