@@ -49,6 +49,15 @@
 .mission-problem p {
   margin: 0.5rem 0;
 }
+.story-passage p {
+  line-height: 1.7;
+}
+.story-target-word {
+  color: #92400e;
+  background: #fef3c7;
+  padding: 0 0.2em;
+  border-radius: 0.25em;
+}
 .mission-choices {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

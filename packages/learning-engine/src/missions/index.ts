@@ -9,6 +9,7 @@ export * from './maxSumDigitCards';
 export * from './remainderDecision';
 export * from './unknownGroup';
 export * from './doubleHalfChain';
+export * from './storyReading';
 export * from './mission';
 export * from './attempt';
 export * from './progress';

@@ -112,6 +112,7 @@ The banner is disabled in local Vite development.
 - **[Reasoning Missions Browser Integration](reasoning-missions-browser.md)**: Completed M1 offline sync, per-child opt-in, progress hydration, and parent conflict recovery.
 - **[Reasoning Missions Stories](reasoning-missions-stories.md)**: M3 daily collection and unknown-start families, bounds, distractors, and visuals.
 - **[Reasoning Missions Puzzles](reasoning-missions-puzzles.md)**: M4 growing-gap sequences and digit-card sums, including the card-placement board and arrangement evidence.
+- **[Truyện ngắn (Story Reading)](reasoning-missions-story-reading.md)**: Short-story family for vocabulary in context and the comprehension ladder — word meaning, recall, inference, lesson, favourite part with a reason.
 
 ## Parent practice skills
 

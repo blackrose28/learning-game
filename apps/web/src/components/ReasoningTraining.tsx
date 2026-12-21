@@ -23,6 +23,7 @@ import {
   type MissionStepId,
   type MissionSupport,
   type SessionStorageAdapter,
+  type StoryReadingParameters,
 } from '@math-archer/learning-engine';
 import type { MathArcherApiClient } from '../api/client';
 import type { AdventureMissionCompletion } from '../adventureMission';
@@ -76,6 +77,31 @@ function supportAdvice(advice: SupportRecommendation): string {
     : `Gợi ý: tiếp tục tự giải (${evidence}).`;
 }
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
+const storyHintLabels = ['Gợi ý cách đọc', 'Đọc lại câu gợi ý', 'Bài học của truyện'];
+
+/** The story passage with its new words highlighted, so the child can find them again. */
+function StoryPassage({ title, text, targetWords }: StoryReadingParameters) {
+  const escaped = targetWords.map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const parts = text.split(new RegExp(`(${escaped.join('|')})`, 'gi'));
+  const isTarget = (part: string) =>
+    targetWords.some((word) => word.toLowerCase() === part.toLowerCase());
+  return (
+    <div className="mission-problem story-passage" lang="vi">
+      <strong>{title}</strong>
+      <p>
+        {parts.map((part, index) =>
+          isTarget(part) ? (
+            <strong key={index} className="story-target-word">
+              {part}
+            </strong>
+          ) : (
+            part
+          )
+        )}
+      </p>
+    </div>
+  );
+}
 
 export function ReasoningTraining({
   playerId,
@@ -514,10 +540,14 @@ export function ReasoningTraining({
           <p className="mission-support">
             {attempt.mission.support === 'guided' ? 'Từng bước' : 'Tự giải'}
           </p>
-          <div className="mission-problem" lang="vi">
-            <strong>Đề bài</strong>
-            <p>{attempt.mission.prompt}</p>
-          </div>
+          {attempt.mission.family === 'story_reading' ? (
+            <StoryPassage {...attempt.mission.parameters} />
+          ) : (
+            <div className="mission-problem" lang="vi">
+              <strong>Đề bài</strong>
+              <p>{attempt.mission.prompt}</p>
+            </div>
+          )}
           {diagram && (
             <figure className="mission-diagram" aria-label={diagram.caption}>
               <figcaption>{diagram.caption}</figcaption>
@@ -560,7 +590,11 @@ export function ReasoningTraining({
               </div>
               {!feedback && !challenge && (
                 <button disabled={blocked} onClick={hint}>
-                  {hintLabels[Math.min(attempt.hints.length, 2)]}
+                  {
+                    (attempt.mission.family === 'story_reading' ? storyHintLabels : hintLabels)[
+                      Math.min(attempt.hints.length, 2)
+                    ]
+                  }
                 </button>
               )}
             </>

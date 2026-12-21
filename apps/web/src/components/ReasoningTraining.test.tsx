@@ -389,3 +389,43 @@ describe('Challenge missions', () => {
     expect(storage.getItem('math_archer_progress_child')).toBeNull();
   });
 });
+
+describe('story-reading Training', () => {
+  it('shows the story with new words highlighted and climbs the question ladder', () => {
+    const storage = createMemoryStorage();
+    const { container } = render(
+      <ReasoningTraining
+        playerId="child"
+        storage={storage}
+        onBack={vi.fn()}
+        families={['story_reading']}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Bắt đầu' }));
+    // The first story is the parent-reviewed sample, with its new words highlighted.
+    expect(screen.getByText('Hạt đậu của An')).toBeVisible();
+    const highlighted = [...container.querySelectorAll('.story-target-word')].map(
+      (node) => node.textContent
+    );
+    expect(highlighted).toContain('kiên nhẫn');
+    expect(highlighted).toContain('sốt ruột');
+    expect(screen.getByText('Từ "kiên nhẫn" nghĩa là gì?')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Gợi ý cách đọc' })).toBeVisible();
+    for (let i = 0; i < 5; i++) {
+      choose(storage, i);
+      expect(current(storage).responses).toHaveLength(i + 1);
+      expect(current(storage).responses[i].correct).toBe(true);
+      next();
+    }
+    expect(screen.getByText('Hoàn thành!')).toBeVisible();
+    expect(
+      screen.getByText(
+        'Việc gì cũng cần thời gian. Kiên nhẫn chờ đợi và chăm sóc mỗi ngày sẽ thấy kết quả.'
+      )
+    ).toBeVisible();
+    const progress = loadReasoningProgress('child', storage);
+    expect(progress.families.story_reading?.completedMissions).toBe(1);
+    expect(progress.objectives.story_inference?.firstCorrect).toBe(1);
+    expect(progress.objectives.story_word_meaning?.firstCorrect).toBe(1);
+  });
+});

@@ -48,6 +48,11 @@ export const OBJECTIVE_FAMILY: Partial<Record<MissionObjective, MissionFamily>> 
   choose_cards: 'max_sum_digit_cards',
   tens_placement: 'max_sum_digit_cards',
   maximize_sum: 'max_sum_digit_cards',
+  story_word_meaning: 'story_reading',
+  story_recall: 'story_reading',
+  story_inference: 'story_reading',
+  story_lesson: 'story_reading',
+  story_opinion: 'story_reading',
 };
 
 export type SupportChange = 'start' | 'keep' | 'fade' | 'restore';

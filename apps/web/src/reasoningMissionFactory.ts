@@ -5,8 +5,10 @@ import {
   generateInstructionChainV2,
   generateMaxSumDigitCards,
   generateRemainderDecision,
+  generateStoryReading,
   generateUnknownGroup,
   generateUnknownStartV2,
+  STORY_BANK,
   type DailyCollectionParameters,
   type DoubleHalfChainParameters,
   type GrowingGapSequenceParameters,
@@ -16,6 +18,7 @@ import {
   type MissionSupport,
   type ReasoningMission,
   type RemainderDecisionParameters,
+  type StoryReadingParameters,
   type UnknownGroupParameters,
   type UnknownStartV2Parameters,
 } from '@math-archer/learning-engine';
@@ -29,6 +32,7 @@ export const familyLabels: Record<MissionFamily, string> = {
   remainder_decision: 'Phép chia có dư',
   unknown_group: 'Tìm số nhóm',
   double_half_chain: 'Dãy số gấp lên',
+  story_reading: 'Truyện ngắn',
 };
 
 export interface NewMissionRequest {
@@ -52,6 +56,7 @@ const ORIGINALS: {
   remainder_decision: RemainderDecisionParameters;
   unknown_group: UnknownGroupParameters;
   double_half_chain: DoubleHalfChainParameters;
+  story_reading: StoryReadingParameters;
 } = {
   // Hải has 8 thẻ Kun, 1 more each day for 5 days: 13.
   daily_collection: { name: 'Hải', object: 'kun_cards', start: 8, perDay: 1, days: 5 },
@@ -83,6 +88,8 @@ const ORIGINALS: {
   unknown_group: { name: 'An', item: 'marble', total: 42, perStack: 7 },
   // 3; 6; 12; 24; … mỗi số gấp đôi: số thứ 6 là 96.
   double_half_chain: { first: 3, ratio: 2, shown: 4, target: 6 },
+  // The parent-reviewed level sample: An, the bean seed, and kiên nhẫn, base questions.
+  story_reading: { ...STORY_BANK[0], variantIndex: 0 },
 };
 
 /**
@@ -134,6 +141,11 @@ export function createMission({
       return generateDoubleHalfChain({
         ...options,
         ...(first ? { parameters: ORIGINALS.double_half_chain } : {}),
+      });
+    case 'story_reading':
+      return generateStoryReading({
+        ...options,
+        ...(first ? { parameters: ORIGINALS.story_reading } : {}),
       });
     default:
       return generateInstructionChainV2({

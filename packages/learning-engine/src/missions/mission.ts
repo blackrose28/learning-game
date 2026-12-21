@@ -45,6 +45,7 @@ import {
   getUnknownStartV2Feedback,
   getUnknownStartV2Hint,
 } from './unknownStartV2';
+import { generateStoryReading, getStoryReadingFeedback, getStoryReadingHint } from './storyReading';
 import type {
   MissionChoice,
   MissionDiagram,
@@ -102,6 +103,11 @@ export function validateMission(value: unknown): value is ReasoningMission {
           canonical(value) ===
           canonical(generateDoubleHalfChain({ ...options, parameters: mission.parameters }))
         );
+      case 'story_reading_v1':
+        return (
+          canonical(value) ===
+          canonical(generateStoryReading({ ...options, parameters: mission.parameters }))
+        );
       default:
         return validateInstructionChain(value);
     }
@@ -157,6 +163,8 @@ export function getMissionHint(mission: ReasoningMission, level: MissionHintLeve
       return getUnknownGroupHint(mission, level);
     case 'double_half_chain':
       return getDoubleHalfChainHint(mission, level);
+    case 'story_reading':
+      return getStoryReadingHint(mission, level);
     case 'daily_collection':
       return getDailyCollectionHint(mission, level);
     case 'unknown_start':
@@ -181,6 +189,8 @@ export function getMissionStepFeedback(mission: ReasoningMission, stepId: Missio
       return getUnknownGroupFeedback(mission, stepId);
     case 'double_half_chain':
       return getDoubleHalfChainFeedback(mission, stepId);
+    case 'story_reading':
+      return getStoryReadingFeedback(mission, stepId);
     case 'daily_collection':
       return getDailyCollectionFeedback(mission, stepId);
     case 'unknown_start':

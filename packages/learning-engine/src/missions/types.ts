@@ -9,7 +9,8 @@ export type MissionFamily =
   | 'max_sum_digit_cards'
   | 'remainder_decision'
   | 'unknown_group'
-  | 'double_half_chain';
+  | 'double_half_chain'
+  | 'story_reading';
 export const MISSION_FAMILIES: readonly MissionFamily[] = [
   'instruction_chain',
   'daily_collection',
@@ -19,6 +20,7 @@ export const MISSION_FAMILIES: readonly MissionFamily[] = [
   'remainder_decision',
   'unknown_group',
   'double_half_chain',
+  'story_reading',
 ];
 export type MissionObjective =
   | 'successor_vocabulary'
@@ -48,6 +50,11 @@ export type MissionObjective =
   | 'unknown_factor'
   | 'ratio_observation'
   | 'extend_ratio'
+  | 'story_word_meaning'
+  | 'story_recall'
+  | 'story_inference'
+  | 'story_lesson'
+  | 'story_opinion'
   | 'calculation'
   | 'calculation_over_20';
 export type MissionStepId =
@@ -76,6 +83,10 @@ export type MissionStepId =
   | 'think_pair'
   | 'observe_ratio'
   | 'next_ratio'
+  | 'word_meaning'
+  | 'recall'
+  | 'inference'
+  | 'lesson'
   | 'final';
 export type MissionHintLevel = 'strategy' | 'partial' | 'worked';
 
@@ -313,6 +324,61 @@ export interface DoubleHalfChainMission extends MissionBase<'double_half_chain'>
   solution: { terms: number[]; answer: number };
 }
 
+/** One reviewed question in a story: three choices, exactly one marked correct. */
+export interface StoryQuestion {
+  prompt: string;
+  choices: { label: string; correct?: boolean }[];
+}
+
+/**
+ * A second question set for the same story: the other new word, a different detail, a different
+ * "why". Re-reading a familiar story builds vocabulary; identical questions would only test memory.
+ */
+export interface StoryVariant {
+  wordMeaning: StoryQuestion;
+  recall: StoryQuestion;
+  inference: StoryQuestion;
+  inferenceEvidence: string;
+}
+
+/**
+ * A reviewed short story (Truyện ngắn) with its full question ladder. The whole definition rides
+ * in the mission parameters, so a stored attempt stays valid even if the bank is edited later.
+ */
+export interface StoryReadingParameters {
+  storyId: string;
+  title: string;
+  /** The passage, 4–6 short sentences. Target words appear verbatim for highlighting. */
+  text: string;
+  /** One or two new words the story teaches, as they appear in the text. */
+  targetWords: string[];
+  /** Meaning of a target word, guessed from context. */
+  wordMeaning: StoryQuestion;
+  /** What happened, stated in the story. */
+  recall: StoryQuestion;
+  /** Why the character felt or acted that way; the evidence sentence is in the text. */
+  inference: StoryQuestion;
+  /** The sentence to re-read for the inference step, quoted in hints and feedback. */
+  inferenceEvidence: string;
+  /** What the story teaches. */
+  lesson: StoryQuestion;
+  /** The takeaway in one sentence, shown as the worked hint and on completion. */
+  lessonText: string;
+  /** Favourite part plus a reason. Every choice is accepted; there is no wrong opinion. */
+  opinion: StoryQuestion;
+  /** Optional second question set; the seed picks which set a mission asks. */
+  variant?: StoryVariant;
+  /** Which question set this mission asks: 0 for the base set, 1 for the variant. */
+  variantIndex?: 0 | 1;
+}
+
+/** Internal definition. Render through getMissionView to avoid revealing solutions. */
+export interface StoryReadingMission extends MissionBase<'story_reading'> {
+  templateId: 'story_reading_v1';
+  parameters: StoryReadingParameters;
+  solution: { lesson: string };
+}
+
 /** Guided-only visual support. Cells for unanswered steps stay blank; independent has none. */
 export interface MissionDiagram {
   caption: string;
@@ -327,7 +393,8 @@ export type ReasoningMission =
   | MaxSumDigitCardsMission
   | RemainderDecisionMission
   | UnknownGroupMission
-  | DoubleHalfChainMission;
+  | DoubleHalfChainMission
+  | StoryReadingMission;
 
 export type LearningTask =
   | { kind: 'arithmetic'; schemaVersion: 1; question: Question }

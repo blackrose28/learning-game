@@ -55,6 +55,11 @@ export const REASONING_OBJECTIVE_LABELS: Record<MissionObjective, string> = {
   unknown_factor: 'Finding the unknown factor',
   ratio_observation: 'Seeing how much each term multiplies',
   extend_ratio: 'Naming the multiplying rule',
+  story_word_meaning: 'New word meaning in context',
+  story_recall: 'Remembering what happened',
+  story_inference: 'Why the character felt that way',
+  story_lesson: 'What the story teaches',
+  story_opinion: 'Favourite part and why',
   calculation: 'Guided calculation up to 20',
   calculation_over_20: 'Guided calculation above 20',
 };
@@ -92,6 +97,11 @@ export const REASONING_FAMILY_META: Record<MissionFamily, { name: string; descri
   double_half_chain: {
     name: 'Multiplying chains',
     description: 'Spot how each term multiplies the one before and extend the chain.',
+  },
+  story_reading: {
+    name: 'Short stories (Truyện ngắn)',
+    description:
+      'New words in context, why the character felt that way, the lesson, and a favourite part with a reason.',
   },
 };
 
