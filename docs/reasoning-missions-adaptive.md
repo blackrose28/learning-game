@@ -61,9 +61,13 @@ exists, and either an Adventure mission was paused, or at least `ADVENTURE_MISSI
 is never the last arrow. The interval is an uncalibrated default. Disabled families never
 enter selection; with none enabled the arithmetic experience is unchanged.
 
-**What is offered.** `chooseAdventureMission` takes the weakest-relationship family from
-`recommendFocus` (otherwise the enabled family practised least recently) and its
-`recommendSupport` suggestion. The child sees the family, the suggestion with its evidence,
+**What is offered.** `chooseAdventureMission` balances subjects before weakness: with both
+a Vietnamese language family (`story_reading`) and math reasoning families enabled, the
+Adventure stream alternates between them (language first when no Adventure mission has run
+yet), because focus only sees observed weakness and a never-practised language family would
+otherwise starve behind weak math objectives. Within a subject it takes the
+weakest-relationship family from `recommendFocus` (otherwise the enabled family practised
+least recently) and its `recommendSupport` suggestion. The child sees the family, the suggestion with its evidence,
 and can switch between **Từng bước** and **Tự giải**. The offer cannot be declined:
 there is no **Để sau** button, and Back/Escape/B do nothing before the mission starts,
 so starting it is the only way forward. A mission started and then paused is offered

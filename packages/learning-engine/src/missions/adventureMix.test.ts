@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { startMissionAttempt } from './attempt';
+import { getActiveMissionStep, recordMissionResponse, startMissionAttempt } from './attempt';
 import { generateDailyCollection } from './dailyCollection';
 import { generateInstructionChainV2 } from './instructionChainV2';
+import { generateStoryReading } from './storyReading';
+import type { MissionAttempt, ReasoningMission } from './types';
 import {
   ADVENTURE_MISSION_INTERVAL,
   chooseAdventureMission,
@@ -79,4 +81,99 @@ describe('chooseAdventureMission', () => {
       'max_sum_digit_cards'
     );
   });
+
+  it('alternates Vietnamese stories with math reasoning when both are enabled', () => {
+    const enabled = ['instruction_chain', 'story_reading'] as const;
+    const attempts: MissionAttempt[] = [];
+    const families: string[] = [];
+    for (let round = 0; round < 4; round++) {
+      const choice = chooseAdventureMission('child', attempts, enabled)!;
+      families.push(choice.family);
+      const mission =
+        choice.family === 'story_reading'
+          ? generateStoryReading({ seed: round + 1, support: 'guided' })
+          : generateInstructionChainV2({ seed: round + 1, support: 'guided' });
+      attempts.push(
+        startMissionAttempt(
+          mission,
+          'child',
+          `adventure-${round}`,
+          `2026-12-21T1${round}:00:00.000Z`,
+          'adventure'
+        )
+      );
+    }
+    expect(families).toEqual([
+      'story_reading',
+      'instruction_chain',
+      'story_reading',
+      'instruction_chain',
+    ]);
+  });
+
+  it('a weak math objective does not starve the story family', () => {
+    // Four guided chain missions with a wrong first answer: a real focus signal.
+    const weakMath = [0, 1, 2, 3].map((index) =>
+      play(generateInstructionChainV2({ seed: 300 + index, support: 'guided' }), index, true)
+    );
+    const enabled = ['instruction_chain', 'story_reading'] as const;
+    // No Adventure mission yet: the story comes first despite the math weakness.
+    expect(chooseAdventureMission('child', weakMath, enabled)?.family).toBe('story_reading');
+    const storyAdventure = startMissionAttempt(
+      generateStoryReading({ seed: 1, support: 'guided' }),
+      'child',
+      'adventure-story',
+      '2026-12-21T10:00:00.000Z',
+      'adventure'
+    );
+    // After a story, the math turn still follows the weakness evidence.
+    expect(chooseAdventureMission('child', [...weakMath, storyAdventure], enabled)).toMatchObject({
+      family: 'instruction_chain',
+      reason: 'focus',
+    });
+    const mathAdventure = startMissionAttempt(
+      generateInstructionChainV2({ seed: 9, support: 'guided' }),
+      'child',
+      'adventure-math',
+      '2026-12-21T11:00:00.000Z',
+      'adventure'
+    );
+    // And after math, the story returns instead of a second math popup.
+    expect(
+      chooseAdventureMission('child', [...weakMath, storyAdventure, mathAdventure], enabled)?.family
+    ).toBe('story_reading');
+  });
+
+  it('keeps single-subject selection unchanged', () => {
+    expect(chooseAdventureMission('child', [], ['story_reading'])?.family).toBe('story_reading');
+  });
 });
+
+/** Answer every step; `miss` makes the first response at the first step wrong. */
+function play(mission: ReasoningMission, index: number, miss: boolean): MissionAttempt {
+  const startedAt = new Date(2026, 11, 20, 10, index).toISOString();
+  let attempt = startMissionAttempt(mission, 'child', `training-${index}`, startedAt);
+  for (let step = 0; step < 12 && !attempt.completedAt; step++) {
+    const id = getActiveMissionStep(attempt)!;
+    const definition = mission.steps.find((item) => item.id === id)!;
+    const wrong = definition.choices.find((choice) => choice.id !== definition.correctChoiceId);
+    if (miss && step === 0 && wrong) {
+      attempt = recordMissionResponse(attempt, {
+        eventId: `wrong-${index}`,
+        stepId: id,
+        choiceId: wrong.id,
+        timestamp: startedAt,
+        responseTimeMs: 1000,
+      });
+    }
+    attempt = recordMissionResponse(attempt, {
+      eventId: `right-${index}-${step}`,
+      stepId: id,
+      choiceId: definition.correctChoiceId,
+      timestamp: startedAt,
+      responseTimeMs: 1000,
+    });
+  }
+  expect(attempt.completedAt).toBeTruthy();
+  return attempt;
+}
