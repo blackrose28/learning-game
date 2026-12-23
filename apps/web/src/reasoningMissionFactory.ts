@@ -46,6 +46,9 @@ export interface NewMissionRequest {
 /** Missions after the original example stay within 20 for two more missions, then range to 99. */
 const EASY_MISSIONS = 3;
 
+/** Story missions before the tier-2 harder stories join the pool. */
+const HARD_STORIES_AFTER = 4;
+
 /** The parent's original school examples, one per family. */
 const ORIGINALS: {
   daily_collection: DailyCollectionParameters;
@@ -145,6 +148,7 @@ export function createMission({
     case 'story_reading':
       return generateStoryReading({
         ...options,
+        hardStories: startedInFamily >= HARD_STORIES_AFTER,
         ...(first ? { parameters: ORIGINALS.story_reading } : {}),
       });
     default:

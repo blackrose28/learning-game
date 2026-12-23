@@ -11,7 +11,12 @@ import {
   isAcceptedChoice,
   validateMission,
 } from './mission';
-import { generateStoryReading, solveStoryReading, STORY_BANK } from './storyReading';
+import {
+  generateStoryReading,
+  solveStoryReading,
+  HARD_STORY_BANK,
+  STORY_BANK,
+} from './storyReading';
 
 const timestamp = '2026-12-21T03:00:00.000Z';
 
@@ -34,7 +39,75 @@ describe('story bank', () => {
       expect(story.text).toContain(story.variant!.inferenceEvidence);
       // The two sets ask about different new words.
       expect(story.variant!.wordMeaning.prompt).not.toBe(story.wordMeaning.prompt);
+      // Four plausible choices: elimination alone cannot answer the question.
+      for (const question of [
+        story.wordMeaning,
+        story.recall,
+        story.inference,
+        story.lesson,
+        story.variant!.wordMeaning,
+        story.variant!.recall,
+        story.variant!.inference,
+      ]) {
+        expect(question.choices).toHaveLength(4);
+      }
     }
+  });
+
+  it('holds twelve tier-2 harder stories with three new words and four choices', () => {
+    expect(HARD_STORY_BANK).toHaveLength(12);
+    const ids = new Set([...STORY_BANK, ...HARD_STORY_BANK].map((story) => story.storyId));
+    expect(ids.size).toBe(36);
+    for (const story of HARD_STORY_BANK) {
+      expect(story.tier).toBe(2);
+      expect(() => solveStoryReading(story)).not.toThrow();
+      expect(() => solveStoryReading({ ...story, variantIndex: 1 })).not.toThrow();
+      expect(story.targetWords).toHaveLength(3);
+      for (const word of story.targetWords) expect(story.text).toContain(word);
+      expect(story.text).toContain(story.inferenceEvidence);
+      expect(story.text).toContain(story.variant!.inferenceEvidence);
+      expect(story.variant!.wordMeaning.prompt).not.toBe(story.wordMeaning.prompt);
+      for (const question of [
+        story.wordMeaning,
+        story.recall,
+        story.inference,
+        story.lesson,
+        story.variant!.wordMeaning,
+        story.variant!.recall,
+        story.variant!.inference,
+      ]) {
+        expect(question.choices).toHaveLength(4);
+      }
+    }
+  });
+
+  it('hard stories only join the pool when asked, then mix with the warm-up bank', () => {
+    const warmUpTiers = new Set(
+      Array.from({ length: 200 }, (_, seed) => generateStoryReading({ seed }).parameters.tier ?? 1)
+    );
+    expect(warmUpTiers).toEqual(new Set([1]));
+    const mixedTiers = new Set(
+      Array.from(
+        { length: 200 },
+        (_, seed) => generateStoryReading({ seed, hardStories: true }).parameters.tier ?? 1
+      )
+    );
+    expect(mixedTiers).toEqual(new Set([1, 2]));
+    const hard = generateStoryReading({
+      seed: 5,
+      parameters: { ...HARD_STORY_BANK[0], variantIndex: 0 },
+    });
+    expect(hard.steps[0].choices).toHaveLength(4);
+    expect(validateMission(hard)).toBe(true);
+  });
+
+  it('rejects a tier-2 story without three words or four choices', () => {
+    const thin = structuredClone(HARD_STORY_BANK[0]);
+    thin.targetWords = thin.targetWords.slice(0, 2);
+    expect(() => generateStoryReading({ seed: 1, parameters: thin })).toThrow();
+    const short = structuredClone(HARD_STORY_BANK[0]);
+    short.inference.choices = short.inference.choices.slice(0, 3);
+    expect(() => generateStoryReading({ seed: 1, parameters: short })).toThrow();
   });
 });
 
@@ -144,6 +217,33 @@ describe('story attempt flow', () => {
     expect(attempt.responses.every((response) => response.correct && !response.assisted)).toBe(
       true
     );
+    expect(restoreMissionAttempt(structuredClone(attempt))).toEqual(attempt);
+  });
+
+  it('stored attempts from the three-choice bank still validate and restore', () => {
+    const legacy = structuredClone(STORY_BANK[0]);
+    for (const question of [
+      legacy.wordMeaning,
+      legacy.recall,
+      legacy.inference,
+      legacy.lesson,
+      legacy.variant!.wordMeaning,
+      legacy.variant!.recall,
+      legacy.variant!.inference,
+    ]) {
+      question.choices = question.choices.slice(0, 3);
+    }
+    const mission = generateStoryReading({ seed: 11, parameters: legacy });
+    expect(validateMission(mission)).toBe(true);
+    let attempt = startMissionAttempt(mission, 'player-1', 'legacy-1', timestamp, 'adventure');
+    const step = mission.steps[0];
+    attempt = recordMissionResponse(attempt, {
+      eventId: 'legacy-event-1',
+      stepId: step.id,
+      choiceId: step.correctChoiceId,
+      timestamp,
+      responseTimeMs: 3000,
+    });
     expect(restoreMissionAttempt(structuredClone(attempt))).toEqual(attempt);
   });
 

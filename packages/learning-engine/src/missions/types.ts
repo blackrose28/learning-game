@@ -348,9 +348,9 @@ export interface StoryVariant {
 export interface StoryReadingParameters {
   storyId: string;
   title: string;
-  /** The passage, 4–6 short sentences. Target words appear verbatim for highlighting. */
+  /** The passage: 4–6 short sentences at tier 1, 8–10 at tier 2. Target words appear verbatim. */
   text: string;
-  /** One or two new words the story teaches, as they appear in the text. */
+  /** New words the story teaches, as they appear in the text: two at tier 1, three at tier 2. */
   targetWords: string[];
   /** Meaning of a target word, guessed from context. */
   wordMeaning: StoryQuestion;
@@ -370,6 +370,11 @@ export interface StoryReadingParameters {
   variant?: StoryVariant;
   /** Which question set this mission asks: 0 for the base set, 1 for the variant. */
   variantIndex?: 0 | 1;
+  /**
+   * Difficulty tier. Absent or 1: the warm-up bank. 2: longer stories, three new words, four
+   * plausible choices per question, feelings shown through actions instead of named.
+   */
+  tier?: 1 | 2;
 }
 
 /** Internal definition. Render through getMissionView to avoid revealing solutions. */

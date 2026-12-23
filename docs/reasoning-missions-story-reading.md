@@ -1,7 +1,7 @@
 # Truyện ngắn (story reading) family
 
-Status: engineering implemented and verified locally. Parent review of the story
-bank beyond the first three samples, and the child pilot, remain pending.
+Status: live since 2026-12-21. The child pilot reported the questions too
+easy on 2026-12-23, so the bank was hardened the same day (below).
 
 ## Why
 
@@ -31,11 +31,21 @@ words learned in context instead of from lists.
   earlier target words in new contexts (kiên nhẫn, nhường nhịn, đoàn kết,
   tự hào, lo lắng, yêu thương…) for spaced repetition. 24 stories × 2 sets
   is 48 distinct missions before any question repeats.
+- Harder questions (2026-12-23): every scored question now carries four
+  plausible choices — an in-story detail belonging to another person or time,
+  a near-miss word meaning, a believable but unsupported reason, a
+  reasonable-sounding wrong lesson — so elimination alone cannot answer.
+  Stored attempts from the three-choice bank stay valid.
+- Tier 2 (`HARD_STORY_BANK`, 12 stories): 8–10 sentences, three new words,
+  feelings shown through actions instead of named, so the inference step
+  needs clues combined. Tier-2 stories join the pick pool after four story
+  missions (`HARD_STORIES_AFTER` in the factory); the warm-up bank stays in
+  rotation beside them. 36 stories × 2 sets is 72 distinct missions.
 - The whole story definition rides in the mission parameters, so a stored
   attempt stays valid even if the bank is edited later. Parameters are copied
   field by field and validated (target words and the inference evidence
-  sentence must appear in the text; each scored question has exactly three
-  choices with one correct).
+  sentence must appear in the text; tier 2 requires three target words and
+  four choices per scored question).
 - Guided steps climb the ladder: `word_meaning` (new word from context),
   `recall` (what happened), `inference` (why the character felt that way),
   `lesson` (what the story teaches), `final` (favourite part plus a reason).
@@ -58,12 +68,14 @@ words learned in context instead of from lists.
 
 ## Verification
 
-- Engine: `storyReading.test.ts` — bank integrity (24 stories, unique ids and
-  prompts, two target words and both evidence sentences in text, variant asks
-  about the other word), guided ladder order and objectives, opinion accepts
-  every choice, independent keeps only the lesson, determinism per seed, seed
-  picks the question set, unreviewed definitions rejected, full attempt flow
-  with restore, hint/feedback content.
+- Engine: `storyReading.test.ts` — bank integrity (24 warm-up + 12 tier-2
+  stories, unique ids, target words and both evidence sentences in text,
+  variant asks about the other word, four choices per scored question),
+  hard stories only join the pool when asked, guided ladder order and
+  objectives, opinion accepts every choice, independent keeps only the
+  lesson, determinism per seed, seed picks the question set, unreviewed
+  definitions rejected, full attempt flow with restore, hint/feedback
+  content.
 - Web: `ReasoningTraining.test.tsx` story block — passage renders with new
   words highlighted, story hint labels, all five steps answerable, completion
   shows the lesson, progress records family and inference/word objectives.
