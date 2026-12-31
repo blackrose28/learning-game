@@ -2,13 +2,13 @@
  * AudioFx - Procedural Web Audio API Sound Synthesizer for Math Archer
  *
  * Layered transients, material textures, and elemental accents synthesized
- * locally with Web Audio. The one recorded asset is the "Correct!" voice
- * (embedded mp3 in correctVoiceData.ts), played on every correct answer;
- * the synthesized success chime is its fallback.
+ * locally with Web Audio. The recorded assets are the male "Correct!" and
+ * "Wrong!" voices (embedded mp3 in correctVoiceData.ts), played on every answer;
+ * the synthesized success chime is the correct voice's fallback.
  */
 
 import type { ElementType, CharacterType } from '@math-archer/learning-engine';
-import { correctVoiceBytes } from './correctVoiceData';
+import { CORRECT_VOICE_MP3_BASE64, WRONG_VOICE_MP3_BASE64, voiceBytes } from './correctVoiceData';
 
 export const AUDIO_MUTED_STORAGE_KEY = 'math_archer_audio_muted';
 
@@ -19,8 +19,8 @@ export class AudioManager {
   private mix: GainNode | null = null;
   private master: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
-  private correctVoiceBuffer: AudioBuffer | null = null;
-  private correctVoiceLoad: Promise<AudioBuffer | null> | null = null;
+  private voiceBuffers: Partial<Record<'correct' | 'wrong', AudioBuffer>> = {};
+  private voiceLoads: Partial<Record<'correct' | 'wrong', Promise<AudioBuffer | null>>> = {};
   private isMuted: boolean = false;
   private listeners: Set<AudioMuteListener> = new Set();
 
@@ -153,9 +153,10 @@ export class AudioManager {
     if (!ctx) return;
     try {
       this.getMix(ctx);
-      // Warm the correct-answer voice on the first sound of the session
-      // (an attack), so it is decoded before the first impact needs it.
-      void this.loadCorrectVoice(ctx);
+      // Warm the answer voices on the first sound of the session
+      // (an attack), so they are decoded before the first impact needs them.
+      void this.loadVoice(ctx, 'correct');
+      void this.loadVoice(ctx, 'wrong');
       effect(ctx, ctx.currentTime);
     } catch {
       // Audio may be unavailable in restricted browsers; gameplay still continues.
@@ -262,22 +263,24 @@ export class AudioManager {
     }
   }
 
-  /** Decodes the embedded recorded "Correct!" voice once, ahead of first use. */
-  private loadCorrectVoice(ctx: AudioContext): Promise<AudioBuffer | null> {
-    if (this.correctVoiceBuffer) return Promise.resolve(this.correctVoiceBuffer);
-    if (!this.correctVoiceLoad) {
-      this.correctVoiceLoad = Promise.resolve()
-        .then(() => ctx.decodeAudioData(correctVoiceBytes()))
+  /** Decodes an embedded recorded answer voice once, ahead of first use. */
+  private loadVoice(ctx: AudioContext, kind: 'correct' | 'wrong'): Promise<AudioBuffer | null> {
+    const ready = this.voiceBuffers[kind];
+    if (ready) return Promise.resolve(ready);
+    if (!this.voiceLoads[kind]) {
+      const base64 = kind === 'correct' ? CORRECT_VOICE_MP3_BASE64 : WRONG_VOICE_MP3_BASE64;
+      this.voiceLoads[kind] = Promise.resolve()
+        .then(() => ctx.decodeAudioData(voiceBytes(base64)))
         .then((buffer) => {
-          this.correctVoiceBuffer = buffer;
+          this.voiceBuffers[kind] = buffer;
           return buffer;
         })
         .catch(() => null);
     }
-    return this.correctVoiceLoad;
+    return this.voiceLoads[kind];
   }
 
-  private playCorrectVoiceBuffer(ctx: AudioContext, now: number, buffer: AudioBuffer): void {
+  private playVoiceBuffer(ctx: AudioContext, now: number, buffer: AudioBuffer): void {
     const source = ctx.createBufferSource();
     source.buffer = buffer;
     const gain = ctx.createGain();
@@ -291,22 +294,40 @@ export class AudioManager {
     source.start(now);
   }
 
+  /** Plays a voice now if decoded, as soon as it lands if not, else the fallback. */
+  private voice(
+    ctx: AudioContext,
+    now: number,
+    kind: 'correct' | 'wrong',
+    fallback?: (ctx: AudioContext, now: number) => void
+  ): void {
+    const ready = this.voiceBuffers[kind];
+    if (ready) {
+      this.playVoiceBuffer(ctx, now, ready);
+      return;
+    }
+    void this.loadVoice(ctx, kind).then((buffer) => {
+      if (this.isMuted) return;
+      if (buffer) this.playVoiceBuffer(ctx, ctx.currentTime, buffer);
+      else fallback?.(ctx, ctx.currentTime);
+    });
+  }
+
   /**
-   * The recorded "Correct!" voice on every correct answer. If the clip has not
-   * decoded yet it plays as soon as it lands; if it cannot load at all, the
-   * synthesized success chime stands in so correct never goes silent.
+   * The recorded male "Correct!" voice on every correct answer. If the clip
+   * cannot decode, the synthesized success chime stands in so correct never
+   * goes silent.
    */
   public playCorrectVoice(): void {
     this.play((ctx, now) => {
-      if (this.correctVoiceBuffer) {
-        this.playCorrectVoiceBuffer(ctx, now, this.correctVoiceBuffer);
-        return;
-      }
-      void this.loadCorrectVoice(ctx).then((buffer) => {
-        if (this.isMuted) return;
-        if (buffer) this.playCorrectVoiceBuffer(ctx, ctx.currentTime, buffer);
-        else this.success(ctx, ctx.currentTime);
-      });
+      this.voice(ctx, now, 'correct', (c, n) => this.success(c, n));
+    });
+  }
+
+  /** The recorded male "Wrong!" voice on every wrong answer. */
+  public playWrongVoice(): void {
+    this.play((ctx, now) => {
+      this.voice(ctx, now, 'wrong');
     });
   }
 
@@ -348,10 +369,11 @@ export class AudioManager {
   private impact(outcome: 'hit' | 'miss', element: ElementType, dummy: boolean): void {
     this.play((ctx, now) => {
       if (outcome === 'miss') {
-        // A quiet passing swish stays clearly distinct from a successful strike.
+        // A quiet passing swish under the "Wrong!" voice.
         const frequency = element === 'ice' ? 3600 : element === 'earth' ? 1500 : 2400;
         this.noise(ctx, now, 0.2, frequency, 700, 0.16, 'bandpass', 0.025);
         this.noise(ctx, now + 0.04, 0.08, 2200, 1200, 0.05, 'highpass', 0.01);
+        this.voice(ctx, now + 0.03, 'wrong');
         return;
       }
       const pitch = 0.97 + Math.random() * 0.06;
@@ -376,15 +398,7 @@ export class AudioManager {
       }
       this.elementImpact(ctx, now + 0.008, element, 0.65);
       // The voice carries the success feedback; impact layers stay underneath.
-      if (this.correctVoiceBuffer) {
-        this.playCorrectVoiceBuffer(ctx, now + 0.03, this.correctVoiceBuffer);
-      } else {
-        void this.loadCorrectVoice(ctx).then((buffer) => {
-          if (this.isMuted) return;
-          if (buffer) this.playCorrectVoiceBuffer(ctx, ctx.currentTime, buffer);
-          else this.success(ctx, ctx.currentTime);
-        });
-      }
+      this.voice(ctx, now + 0.03, 'correct', (c, n) => this.success(c, n));
     });
   }
 

@@ -111,7 +111,7 @@ describe('Sound effect playback', () => {
   );
 
   it.each(['playDummyHit', 'playTargetHit'] as const)(
-    '%s plays the recorded correct voice on hits and only a swish on misses',
+    '%s plays the recorded correct voice on hits and the wrong voice on misses',
     async (method) => {
       manager[method]('hit', 'earth');
       await vi.waitFor(() => {
@@ -124,7 +124,12 @@ describe('Sound effect playback', () => {
       ctx.createBufferSource.mockClear();
       manager[method]('miss', 'earth');
       expect(ctx.createOscillator).not.toHaveBeenCalled();
-      expect(ctx.createBufferSource).toHaveBeenCalledTimes(2);
+      // Two swish layers plus the wrong voice, already decoded from the hit.
+      expect(ctx.createBufferSource).toHaveBeenCalledTimes(3);
+      const wrong = ctx.createBufferSource.mock.results
+        .map((result) => result.value)
+        .find((source) => source.buffer?.duration === 0.626);
+      expect(wrong?.start).toHaveBeenCalled();
     }
   );
 

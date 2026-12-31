@@ -194,7 +194,8 @@ describe('Item 6: Procedural Audio Mute Setting Persistence', () => {
     manager.setMuted(false);
     manager.playCorrectVoice();
     await vi.waitFor(() => expect(voiceSource.start).toHaveBeenCalled());
-    expect(fakeCtx.decodeAudioData).toHaveBeenCalledOnce();
+    // Both answer voices preload on the first sound.
+    expect(fakeCtx.decodeAudioData).toHaveBeenCalledTimes(2);
     expect(voiceSource.buffer).toBe(fakeBuffer);
   });
 

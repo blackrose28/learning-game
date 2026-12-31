@@ -298,6 +298,7 @@ export function ReasoningTraining({
       }
       const response = next.responses.at(-1)!;
       if (response.correct) audioFx.playCorrectVoice();
+      else audioFx.playWrongVoice();
       const label =
         view!.input === 'cards'
           ? describeCardArrangement(choiceId)
