@@ -27,7 +27,9 @@ export type SkillId =
   | 'addition_within_100'
   | 'subtraction_within_100'
   | 'multiplication_below_10'
-  | 'division_below_10';
+  | 'division_below_10'
+  | 'addition_within_1000'
+  | 'subtraction_within_1000';
 
 export type Skill = SkillId;
 
@@ -110,6 +112,48 @@ const BELOW_10_MULT_DIV_SKILL_DEFINITIONS: Pick<
   },
 };
 
+// Three-digit addition and subtraction, as introduced in grade 2 (phạm vi 1000).
+const WITHIN_1000_SKILL_DEFINITIONS: Pick<
+  Record<SkillId, SkillDefinition>,
+  'addition_within_1000' | 'subtraction_within_1000'
+> = {
+  addition_within_1000: {
+    id: 'addition_within_1000',
+    name: 'Addition within 1000',
+    description:
+      'Add hundreds, tens and ones with sums up to 1000, including carrying to the next place.',
+    operations: ['add'],
+    examples: ['345 + 213', '456 + 278', '120 + 340', '678 + 322'],
+  },
+  subtraction_within_1000: {
+    id: 'subtraction_within_1000',
+    name: 'Subtraction within 1000',
+    description:
+      'Subtract hundreds, tens and ones from numbers up to 1000, including borrowing across places.',
+    operations: ['subtract'],
+    examples: ['789 - 345', '612 - 278', '1000 - 456', '540 - 120'],
+  },
+};
+
+const WITHIN_1000_CURRICULUM_LEVELS: readonly CurriculumLevel[] = [
+  {
+    id: 'level_12',
+    levelNumber: 12,
+    name: 'Addition within 1000',
+    goal: 'Add hundreds, tens and ones, carrying when needed, with sums up to 1000.',
+    skills: ['addition_within_1000'],
+    examples: ['345 + 213', '456 + 278', '120 + 340', '678 + 322'],
+  },
+  {
+    id: 'level_13',
+    levelNumber: 13,
+    name: 'Subtraction within 1000',
+    goal: 'Subtract hundreds, tens and ones, borrowing when needed, from numbers up to 1000.',
+    skills: ['subtraction_within_1000'],
+    examples: ['789 - 345', '612 - 278', '1000 - 456', '540 - 120'],
+  },
+];
+
 const BELOW_10_MULT_DIV_CURRICULUM_LEVELS: readonly CurriculumLevel[] = [
   {
     id: 'level_10',
@@ -181,6 +225,7 @@ export const SKILL_DEFINITIONS: Record<SkillId, SkillDefinition> = {
   },
   ...WITHIN_100_SKILL_DEFINITIONS,
   ...BELOW_10_MULT_DIV_SKILL_DEFINITIONS,
+  ...WITHIN_1000_SKILL_DEFINITIONS,
 };
 
 export const CURRICULUM_LEVELS: readonly CurriculumLevel[] = [
@@ -242,6 +287,7 @@ export const CURRICULUM_LEVELS: readonly CurriculumLevel[] = [
   },
   ...WITHIN_100_CURRICULUM_LEVELS,
   ...BELOW_10_MULT_DIV_CURRICULUM_LEVELS,
+  ...WITHIN_1000_CURRICULUM_LEVELS,
 ];
 
 export function getSkillDefinition(skillId: Skill): SkillDefinition | undefined {

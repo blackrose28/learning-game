@@ -86,9 +86,9 @@ function generatePlaceValueHint(
 ): QuestionHint {
   const { left, right, operation } = question;
   const symbol = operationSymbol(operation);
-  const tens = Math.floor(right / 10) * 10;
+  const hundreds = Math.floor(right / 100) * 100;
+  const tens = Math.floor((right % 100) / 10) * 10;
   const ones = right % 10;
-  const intermediate = operation === 'add' ? left + tens : left - tens;
   const answer = operation === 'add' ? left + right : left - right;
   const action = operation === 'add' ? 'add' : 'subtract';
   const regroup =
@@ -96,13 +96,76 @@ function generatePlaceValueHint(
       ? 'When you have 10 ones, trade them for one ten.'
       : 'If you need more ones, trade one ten for 10 ones.';
 
+  if (right < 100) {
+    const intermediate = operation === 'add' ? left + tens : left - tens;
+    switch (level) {
+      case 'strategy_hint':
+        return {
+          level,
+          title: 'Strategy Hint',
+          headline: '💡 Think in tens and ones!',
+          prompt: `Split ${right} into tens and ones, then ${action} each part. ${regroup}`,
+          left,
+          right,
+          operation,
+        };
+      case 'partial_decomposition':
+        return {
+          level,
+          title: 'Partial Decomposition',
+          left,
+          right,
+          operation,
+          splitPrompt: `Split ${right} into ${tens} and ${ones}`,
+          equationScaffold: `${left} ${symbol} ${right} = ${intermediate} ${symbol} ${ones} = ?`,
+          detail: `First: ${left} ${symbol} ${tens} = ${intermediate}. Then ${action} ${ones}. ${regroup}`,
+        };
+      case 'full_explanation':
+        return {
+          level,
+          title: 'Full Explanation',
+          left,
+          right,
+          operation,
+          answer,
+          summaryText: `Split ${right} into ${tens} and ${ones}. First: ${left} ${symbol} ${tens} = ${intermediate}. Then: ${intermediate} ${symbol} ${ones} = ${answer}. ${regroup}`,
+          equation: `${left} ${symbol} ${right} = ${intermediate} ${symbol} ${ones} = ${answer}`,
+        };
+    }
+  }
+
+  // Hundreds, tens and ones, one place at a time.
+  const parts = [hundreds, tens, ones].filter((part) => part > 0);
+  const steps: string[] = [];
+  let running = left;
+  for (const part of parts) {
+    const next = operation === 'add' ? running + part : running - part;
+    steps.push(`${running} ${symbol} ${part} = ${next}`);
+    running = next;
+  }
+  const splitList = parts.join(', ');
+  const beforeLast =
+    parts.length > 1
+      ? operation === 'add'
+        ? answer - parts[parts.length - 1]
+        : answer + parts[parts.length - 1]
+      : left;
+  const scaffold =
+    parts.length > 1
+      ? `${left} ${symbol} ${right} = ${beforeLast} ${symbol} ${parts[parts.length - 1]} = ?`
+      : `${left} ${symbol} ${right} = ?`;
+  const regroupHundreds =
+    operation === 'add'
+      ? 'When you have 10 tens, trade them for one hundred.'
+      : 'If you need more tens, trade one hundred for 10 tens.';
+
   switch (level) {
     case 'strategy_hint':
       return {
         level,
         title: 'Strategy Hint',
-        headline: '💡 Think in tens and ones!',
-        prompt: `Split ${right} into tens and ones, then ${action} each part. ${regroup}`,
+        headline: '💡 Think in hundreds, tens and ones!',
+        prompt: `Split ${right} into hundreds, tens and ones, then ${action} each part. ${regroup} ${regroupHundreds}`,
         left,
         right,
         operation,
@@ -114,9 +177,9 @@ function generatePlaceValueHint(
         left,
         right,
         operation,
-        splitPrompt: `Split ${right} into ${tens} and ${ones}`,
-        equationScaffold: `${left} ${symbol} ${right} = ${intermediate} ${symbol} ${ones} = ?`,
-        detail: `First: ${left} ${symbol} ${tens} = ${intermediate}. Then ${action} ${ones}. ${regroup}`,
+        splitPrompt: `Split ${right} into ${splitList}`,
+        equationScaffold: scaffold,
+        detail: `First: ${steps[0]}. Then ${action} the rest, one place at a time. ${regroup}`,
       };
     case 'full_explanation':
       return {
@@ -126,8 +189,8 @@ function generatePlaceValueHint(
         right,
         operation,
         answer,
-        summaryText: `Split ${right} into ${tens} and ${ones}. First: ${left} ${symbol} ${tens} = ${intermediate}. Then: ${intermediate} ${symbol} ${ones} = ${answer}. ${regroup}`,
-        equation: `${left} ${symbol} ${right} = ${intermediate} ${symbol} ${ones} = ${answer}`,
+        summaryText: `Split ${right} into ${splitList}. ${steps.join('. ')}. ${regroup} ${regroupHundreds}`,
+        equation: `${left} ${symbol} ${right} = ${steps.map((step) => step.split(' = ')[1]).join(' = ')}`,
       };
   }
 }
@@ -338,7 +401,12 @@ export function generateQuestionHint(
     return { level: 'none' };
   }
 
-  if (question.skill === 'addition_within_100' || question.skill === 'subtraction_within_100') {
+  if (
+    question.skill === 'addition_within_100' ||
+    question.skill === 'subtraction_within_100' ||
+    question.skill === 'addition_within_1000' ||
+    question.skill === 'subtraction_within_1000'
+  ) {
     return generatePlaceValueHint(question, level);
   }
 

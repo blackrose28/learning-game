@@ -54,6 +54,47 @@ function buildWithin100Pairs(operation: Operation): NumberPair[] {
   return pairs;
 }
 
+/** Three-digit practice: positive answers within 1000, at least one operand in the hundreds. */
+function buildWithin1000Pairs(operation: Operation): NumberPair[] {
+  const pairs: NumberPair[] = [];
+  for (let left = 1; left <= 1000; left++) {
+    for (let right = 1; right <= 999; right++) {
+      const answer = operation === 'add' ? left + right : left - right;
+      const beyondHundreds = operation === 'add' ? Math.max(left, right) >= 100 : left > 100;
+      if (beyondHundreds && answer > 0 && answer <= 1000) {
+        pairs.push({ left, right, operation });
+      }
+    }
+  }
+  return pairs;
+}
+
+/**
+ * Samples a within-1000 pair by rejection, uniformly over the same pair set
+ * buildWithin1000Pairs enumerates, without caching roughly half a million pairs
+ * on the player's phone.
+ */
+function sampleWithin1000Pair(operation: Operation, rng: () => number): NumberPair {
+  for (let attempt = 0; attempt < 100; attempt++) {
+    if (operation === 'add') {
+      const left = 1 + Math.floor(rng() * 999);
+      const right = 1 + Math.floor(rng() * 999);
+      if (Math.max(left, right) >= 100 && left + right <= 1000) {
+        return { left, right, operation };
+      }
+    } else {
+      const left = 101 + Math.floor(rng() * 900);
+      const right = 1 + Math.floor(rng() * 999);
+      if (right < left) {
+        return { left, right, operation };
+      }
+    }
+  }
+  return operation === 'add'
+    ? { left: 345, right: 213, operation }
+    : { left: 789, right: 345, operation };
+}
+
 /**
  * Builds the complete discrete set of valid number pairs for a given skill.
  */
@@ -65,6 +106,10 @@ function buildSkillPairs(skill: Skill): NumberPair[] {
       return buildWithin100Pairs('add');
     case 'subtraction_within_100':
       return buildWithin100Pairs('subtract');
+    case 'addition_within_1000':
+      return buildWithin1000Pairs('add');
+    case 'subtraction_within_1000':
+      return buildWithin1000Pairs('subtract');
 
     case 'multiplication_below_10': {
       // Times tables: factors 1..9, products up to 81
@@ -234,6 +279,28 @@ export function isQuestionInSkillBounds(question: BaseQuestion, skill: Skill): b
         answer >= 1
       );
 
+    case 'addition_within_1000':
+      return (
+        operation === 'add' &&
+        Number.isInteger(left) &&
+        Number.isInteger(right) &&
+        left >= 1 &&
+        right >= 1 &&
+        Math.max(left, right) >= 100 &&
+        answer <= 1000
+      );
+
+    case 'subtraction_within_1000':
+      return (
+        operation === 'subtract' &&
+        Number.isInteger(left) &&
+        Number.isInteger(right) &&
+        left > 100 &&
+        left <= 1000 &&
+        right >= 1 &&
+        answer >= 1
+      );
+
     case 'multiplication_below_10':
       return (
         operation === 'multiply' &&
@@ -365,13 +432,19 @@ export function generateQuestionSpec(
   const rng =
     options?.rng ?? (options?.seed !== undefined ? createMulberry32(options.seed) : Math.random);
 
-  const pairs = getCachedSkillPairs(skill);
-  if (pairs.length === 0) {
-    throw new Error(`No question pairs defined for skill: ${skill}`);
-  }
-
-  const index = Math.floor(rng() * pairs.length);
-  const pair = pairs[index];
+  // Within-1000 pools hold roughly half a million pairs; sample instead of caching them.
+  const pair =
+    skill === 'addition_within_1000'
+      ? sampleWithin1000Pair('add', rng)
+      : skill === 'subtraction_within_1000'
+        ? sampleWithin1000Pair('subtract', rng)
+        : (() => {
+            const pairs = getCachedSkillPairs(skill);
+            if (pairs.length === 0) {
+              throw new Error(`No question pairs defined for skill: ${skill}`);
+            }
+            return pairs[Math.floor(rng() * pairs.length)];
+          })();
 
   const defaultId = `q_${skill}_${pair.left}_${pair.operation}_${pair.right}`;
   const pairAnswer = solveExpression(pair.left, pair.right, pair.operation);

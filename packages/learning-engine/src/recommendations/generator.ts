@@ -27,9 +27,11 @@ function getSystematicMistakeSkill(
   if (mistake.operation === 'multiply') return 'multiplication_below_10';
   if (mistake.operation === 'divide') return 'division_below_10';
   if (mistake.operation === 'subtract') {
+    if (mistake.left > 100) return 'subtraction_within_1000';
     if (mistake.left > 18 || mistake.right > 9) return 'subtraction_within_100';
     return mistake.left > 10 ? 'cross_10_subtraction' : 'basic_subtraction';
   }
+  if (Math.max(mistake.left, mistake.right) >= 100) return 'addition_within_1000';
   if (Math.max(mistake.left, mistake.right) >= 10) return 'addition_within_100';
   return mistake.left + mistake.right > 10 ? 'cross_10_addition' : 'basic_addition';
 }

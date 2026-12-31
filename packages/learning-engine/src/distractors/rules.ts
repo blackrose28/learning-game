@@ -32,6 +32,21 @@ export function getCommonMistakeCandidates(question: BaseQuestion): number[] {
       break;
     }
 
+    case 'addition_within_1000': {
+      // Missing a carried ten or hundred, adding an extra one, or confusing the operation.
+      candidates.push(answer - 10, answer + 10, answer - 100, answer + 100, Math.abs(left - right));
+      break;
+    }
+
+    case 'subtraction_within_1000': {
+      // Subtracting the smaller digit from the larger in each place without borrowing.
+      const digitDifference = (place: number) =>
+        Math.abs((Math.floor(left / place) % 10) - (Math.floor(right / place) % 10)) * place;
+      candidates.push(digitDifference(100) + digitDifference(10) + digitDifference(1));
+      candidates.push(answer + 10, answer - 10, answer + 100, answer - 100, left + right);
+      break;
+    }
+
     case 'basic_addition':
     case 'addition_within_10': {
       // 1. Operation confusion: subtraction instead of addition
@@ -216,11 +231,13 @@ export function selectCommonMistakeValue(question: BaseQuestion): number {
   const answer = question.answer ?? question.correctAnswer;
   const candidates = getCommonMistakeCandidates(question);
   const maxValue =
-    question.skill === 'addition_within_100' || question.skill === 'subtraction_within_100'
-      ? 110
-      : question.skill === 'multiplication_below_10' || question.skill === 'division_below_10'
-        ? 90
-        : 25;
+    question.skill === 'addition_within_1000' || question.skill === 'subtraction_within_1000'
+      ? 1100
+      : question.skill === 'addition_within_100' || question.skill === 'subtraction_within_100'
+        ? 110
+        : question.skill === 'multiplication_below_10' || question.skill === 'division_below_10'
+          ? 90
+          : 25;
 
   for (const val of candidates) {
     if (val === answer) continue;

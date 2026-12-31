@@ -303,6 +303,8 @@ describe('Task 1.6 — Adaptive Question Selection', () => {
           subtraction_within_100: 'mastered',
           multiplication_below_10: 'mastered',
           division_below_10: 'mastered',
+          addition_within_1000: 'mastered',
+          subtraction_within_1000: 'mastered',
         },
       });
 

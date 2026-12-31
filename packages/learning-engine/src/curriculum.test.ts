@@ -12,9 +12,9 @@ import {
 } from './curriculum';
 
 describe('Curriculum Data and Models', () => {
-  it('defines exactly eleven curriculum levels', () => {
-    expect(CURRICULUM_LEVELS).toHaveLength(11);
-    expect(getAllCurriculumLevels()).toHaveLength(11);
+  it('defines exactly thirteen curriculum levels', () => {
+    expect(CURRICULUM_LEVELS).toHaveLength(13);
+    expect(getAllCurriculumLevels()).toHaveLength(13);
 
     CURRICULUM_LEVELS.forEach((level, index) => {
       expect(level.levelNumber).toBe(index + 1);
