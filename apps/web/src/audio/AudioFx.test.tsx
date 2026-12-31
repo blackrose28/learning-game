@@ -141,6 +141,63 @@ describe('Item 6: Procedural Audio Mute Setting Persistence', () => {
     expect(fakeOsc.start).toHaveBeenCalledWith(10.563);
   });
 
+  it('plays the recorded correct voice, and stays silent when muted', async () => {
+    const fakeBuffer = { duration: 0.626 };
+    const voiceSource = { buffer: null, connect: vi.fn(), start: vi.fn(), disconnect: vi.fn() };
+    const fakeGain = {
+      connect: vi.fn(),
+      disconnect: vi.fn(),
+      gain: {
+        value: 1,
+        setValueAtTime: vi.fn(),
+        exponentialRampToValueAtTime: vi.fn(),
+        linearRampToValueAtTime: vi.fn(),
+        cancelScheduledValues: vi.fn(),
+      },
+    };
+    const fakeCtx = {
+      state: 'running',
+      currentTime: 10,
+      sampleRate: 44100,
+      destination: {},
+      decodeAudioData: vi.fn().mockResolvedValue(fakeBuffer),
+      createDynamicsCompressor: vi.fn().mockReturnValue({
+        connect: vi.fn(),
+        threshold: {},
+        knee: {},
+        ratio: {},
+        attack: {},
+        release: {},
+      }),
+      createConvolver: vi.fn().mockReturnValue({ connect: vi.fn(), buffer: null }),
+      createGain: vi.fn().mockReturnValue(fakeGain),
+      createBiquadFilter: vi.fn().mockReturnValue({
+        connect: vi.fn(),
+        frequency: { value: 0 },
+        Q: { value: 1 },
+      }),
+      createBuffer: vi.fn().mockReturnValue({
+        getChannelData: vi.fn().mockReturnValue(new Float32Array(100)),
+      }),
+      createBufferSource: vi.fn().mockReturnValue(voiceSource),
+      resume: vi.fn().mockResolvedValue(undefined),
+    };
+    vi.stubGlobal(
+      'AudioContext',
+      vi.fn().mockImplementation(() => fakeCtx)
+    );
+    const manager = new AudioManager();
+    manager.setMuted(true);
+    manager.playCorrectVoice();
+    expect(fakeCtx.decodeAudioData).not.toHaveBeenCalled();
+
+    manager.setMuted(false);
+    manager.playCorrectVoice();
+    await vi.waitFor(() => expect(voiceSource.start).toHaveBeenCalled());
+    expect(fakeCtx.decodeAudioData).toHaveBeenCalledOnce();
+    expect(voiceSource.buffer).toBe(fakeBuffer);
+  });
+
   it('renders audio mute toggle button in App header and allows toggling', async () => {
     await act(async () => {
       render(<App />);

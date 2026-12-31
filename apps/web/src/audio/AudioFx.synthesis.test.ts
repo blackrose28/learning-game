@@ -22,6 +22,7 @@ function mockContext() {
     state: 'running',
     destination: {},
     resume: vi.fn().mockResolvedValue(undefined),
+    decodeAudioData: vi.fn().mockResolvedValue({ duration: 0.626 }),
     createGain: vi.fn(() => ({ ...node(), gain: parameter() })),
     createOscillator: vi.fn(() => ({ ...source(), frequency: parameter(), type: 'sine' })),
     createBufferSource: vi.fn(() => ({ ...source(), buffer: null })),
@@ -110,22 +111,15 @@ describe('Sound effect playback', () => {
   );
 
   it.each(['playDummyHit', 'playTargetHit'] as const)(
-    '%s uses rising success notes on hits and only a swish on misses',
-    (method) => {
+    '%s plays the recorded correct voice on hits and only a swish on misses',
+    async (method) => {
       manager[method]('hit', 'earth');
-      const success = ctx.createOscillator.mock.results
-        .map((result) => result.value)
-        .filter((note) =>
-          [1046.5, 1318.51, 1568].includes(note.frequency.setValueAtTime.mock.calls[0][0])
-        );
-      expect(success).toHaveLength(3);
-      const times = success.map((note) => note.start.mock.calls[0][0]);
-      expect(times[0]).toBeLessThan(times[1]);
-      expect(times[1]).toBeLessThan(times[2]);
-      for (const note of success)
-        expect(note.frequency.exponentialRampToValueAtTime.mock.calls[0][0]).toBe(
-          note.frequency.setValueAtTime.mock.calls[0][0]
-        );
+      await vi.waitFor(() => {
+        const voice = ctx.createBufferSource.mock.results
+          .map((result) => result.value)
+          .find((source) => source.buffer?.duration === 0.626);
+        expect(voice?.start).toHaveBeenCalled();
+      });
       ctx.createOscillator.mockClear();
       ctx.createBufferSource.mockClear();
       manager[method]('miss', 'earth');

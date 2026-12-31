@@ -2,10 +2,13 @@
  * AudioFx - Procedural Web Audio API Sound Synthesizer for Math Archer
  *
  * Layered transients, material textures, and elemental accents synthesized
- * locally with Web Audio. No downloaded assets; works offline.
+ * locally with Web Audio. The one recorded asset is the "Correct!" voice
+ * (embedded mp3 in correctVoiceData.ts), played on every correct answer;
+ * the synthesized success chime is its fallback.
  */
 
 import type { ElementType, CharacterType } from '@math-archer/learning-engine';
+import { correctVoiceBytes } from './correctVoiceData';
 
 export const AUDIO_MUTED_STORAGE_KEY = 'math_archer_audio_muted';
 
@@ -16,6 +19,8 @@ export class AudioManager {
   private mix: GainNode | null = null;
   private master: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
+  private correctVoiceBuffer: AudioBuffer | null = null;
+  private correctVoiceLoad: Promise<AudioBuffer | null> | null = null;
   private isMuted: boolean = false;
   private listeners: Set<AudioMuteListener> = new Set();
 
@@ -148,6 +153,9 @@ export class AudioManager {
     if (!ctx) return;
     try {
       this.getMix(ctx);
+      // Warm the correct-answer voice on the first sound of the session
+      // (an attack), so it is decoded before the first impact needs it.
+      void this.loadCorrectVoice(ctx);
       effect(ctx, ctx.currentTime);
     } catch {
       // Audio may be unavailable in restricted browsers; gameplay still continues.
@@ -254,6 +262,54 @@ export class AudioManager {
     }
   }
 
+  /** Decodes the embedded recorded "Correct!" voice once, ahead of first use. */
+  private loadCorrectVoice(ctx: AudioContext): Promise<AudioBuffer | null> {
+    if (this.correctVoiceBuffer) return Promise.resolve(this.correctVoiceBuffer);
+    if (!this.correctVoiceLoad) {
+      this.correctVoiceLoad = Promise.resolve()
+        .then(() => ctx.decodeAudioData(correctVoiceBytes()))
+        .then((buffer) => {
+          this.correctVoiceBuffer = buffer;
+          return buffer;
+        })
+        .catch(() => null);
+    }
+    return this.correctVoiceLoad;
+  }
+
+  private playCorrectVoiceBuffer(ctx: AudioContext, now: number, buffer: AudioBuffer): void {
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    const gain = ctx.createGain();
+    gain.gain.value = 0.95;
+    source.connect(gain);
+    gain.connect(this.getMix(ctx));
+    source.onended = () => {
+      source.disconnect();
+      gain.disconnect();
+    };
+    source.start(now);
+  }
+
+  /**
+   * The recorded "Correct!" voice on every correct answer. If the clip has not
+   * decoded yet it plays as soon as it lands; if it cannot load at all, the
+   * synthesized success chime stands in so correct never goes silent.
+   */
+  public playCorrectVoice(): void {
+    this.play((ctx, now) => {
+      if (this.correctVoiceBuffer) {
+        this.playCorrectVoiceBuffer(ctx, now, this.correctVoiceBuffer);
+        return;
+      }
+      void this.loadCorrectVoice(ctx).then((buffer) => {
+        if (this.isMuted) return;
+        if (buffer) this.playCorrectVoiceBuffer(ctx, ctx.currentTime, buffer);
+        else this.success(ctx, ctx.currentTime);
+      });
+    });
+  }
+
   /** A stable ascending major interval communicates success, without a pitch slide. */
   private success(ctx: AudioContext, now: number): void {
     [1046.5, 1318.51, 1568].forEach((frequency, i) => {
@@ -319,7 +375,16 @@ export class AudioManager {
         this.tone(ctx, now, 780 * pitch, 730 * pitch, 0.12, 0.055);
       }
       this.elementImpact(ctx, now + 0.008, element, 0.65);
-      this.success(ctx, now);
+      // The voice carries the success feedback; impact layers stay underneath.
+      if (this.correctVoiceBuffer) {
+        this.playCorrectVoiceBuffer(ctx, now + 0.03, this.correctVoiceBuffer);
+      } else {
+        void this.loadCorrectVoice(ctx).then((buffer) => {
+          if (this.isMuted) return;
+          if (buffer) this.playCorrectVoiceBuffer(ctx, ctx.currentTime, buffer);
+          else this.success(ctx, ctx.currentTime);
+        });
+      }
     });
   }
 

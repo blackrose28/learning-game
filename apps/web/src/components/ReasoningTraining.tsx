@@ -36,6 +36,7 @@ import {
 } from '../sync/missions';
 import { useGamepad, XboxButton } from '../input/useGamepad';
 import { createDistinctMission, familyLabels } from '../reasoningMissionFactory';
+import { audioFx } from '../audio/AudioFx';
 import { DigitCardBoard } from './DigitCardBoard';
 import './ReasoningTraining.css';
 
@@ -296,6 +297,7 @@ export function ReasoningTraining({
         }
       }
       const response = next.responses.at(-1)!;
+      if (response.correct) audioFx.playCorrectVoice();
       const label =
         view!.input === 'cards'
           ? describeCardArrangement(choiceId)
