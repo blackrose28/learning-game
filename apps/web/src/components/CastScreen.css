@@ -272,7 +272,11 @@
 }
 
 .cast-frontispiece-frame .character-graphic,
-.cast-plate-art .character-graphic {
+.cast-plate-art .character-graphic,
+.cast-frontispiece-frame .archer-graphic-container,
+.cast-plate-art .archer-graphic-container,
+.cast-frontispiece-frame .wizard-graphic-container,
+.cast-plate-art .wizard-graphic-container {
   width: min(80%, 320px);
   height: auto;
   display: flex;
@@ -860,7 +864,9 @@
     max-width: 460px;
   }
 
-  .cast-plate-art .character-graphic {
+  .cast-plate-art .character-graphic,
+.cast-plate-art .archer-graphic-container,
+.cast-plate-art .wizard-graphic-container {
     width: min(82%, 340px);
   }
 
@@ -951,11 +957,15 @@
     aspect-ratio: 4 / 3.2;
   }
 
-  .cast-frontispiece-frame .character-graphic {
+  .cast-frontispiece-frame .character-graphic,
+.cast-frontispiece-frame .archer-graphic-container,
+.cast-frontispiece-frame .wizard-graphic-container {
     width: min(72%, 240px);
   }
 
-  .cast-plate-art .character-graphic {
+  .cast-plate-art .character-graphic,
+.cast-plate-art .archer-graphic-container,
+.cast-plate-art .wizard-graphic-container {
     width: min(80%, 280px);
   }
 
