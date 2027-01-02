@@ -1,9 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { getActiveMissionStep, recordMissionResponse, startMissionAttempt } from './attempt';
 import { generateDailyCollection } from './dailyCollection';
+import { generateDoubleHalfChain } from './doubleHalfChain';
+import { generateGrowingGapSequence } from './growingGapSequence';
 import { generateInstructionChainV2 } from './instructionChainV2';
+import { generateMaxSumDigitCards } from './maxSumDigitCards';
+import { generateRemainderDecision } from './remainderDecision';
 import { generateStoryReading } from './storyReading';
-import type { MissionAttempt, ReasoningMission } from './types';
+import { generateUnknownGroup } from './unknownGroup';
+import { generateUnknownStartV2 } from './unknownStartV2';
+import type { MissionAttempt, MissionFamily, ReasoningMission } from './types';
 import {
   ADVENTURE_MISSION_INTERVAL,
   chooseAdventureMission,
@@ -142,6 +148,53 @@ describe('chooseAdventureMission', () => {
     expect(
       chooseAdventureMission('child', [...weakMath, storyAdventure, mathAdventure], enabled)?.family
     ).toBe('story_reading');
+  });
+
+  it('a weak math objective does not starve never-practised math families', () => {
+    // Realistic history: a weak instruction-chain objective, everything enabled,
+    // and three families (remainder, unknown group, double-half) never practised.
+    const attempts: MissionAttempt[] = [0, 1, 2, 3].map((index) =>
+      play(generateInstructionChainV2({ seed: 300 + index, support: 'guided' }), index, true)
+    );
+    const enabled: MissionFamily[] = [
+      'instruction_chain',
+      'daily_collection',
+      'unknown_start',
+      'growing_gap_sequence',
+      'max_sum_digit_cards',
+      'remainder_decision',
+      'unknown_group',
+      'double_half_chain',
+      'story_reading',
+    ];
+    const generators: Record<MissionFamily, (seed: number) => ReasoningMission> = {
+      instruction_chain: (seed) => generateInstructionChainV2({ seed, support: 'guided' }),
+      daily_collection: (seed) => generateDailyCollection({ seed, support: 'guided' }),
+      unknown_start: (seed) => generateUnknownStartV2({ seed, support: 'guided' }),
+      growing_gap_sequence: (seed) => generateGrowingGapSequence({ seed, support: 'guided' }),
+      max_sum_digit_cards: (seed) => generateMaxSumDigitCards({ seed, support: 'guided' }),
+      remainder_decision: (seed) => generateRemainderDecision({ seed, support: 'guided' }),
+      unknown_group: (seed) => generateUnknownGroup({ seed, support: 'guided' }),
+      double_half_chain: (seed) => generateDoubleHalfChain({ seed, support: 'guided' }),
+      story_reading: (seed) => generateStoryReading({ seed, support: 'guided' }),
+    };
+    const seen = new Set<string>();
+    for (let round = 0; round < 24; round++) {
+      const choice = chooseAdventureMission('child', attempts, enabled)!;
+      seen.add(choice.family);
+      attempts.push(
+        startMissionAttempt(
+          generators[choice.family](round + 1),
+          'child',
+          `adventure-${round}`,
+          new Date(2026, 11, 21, 10, round).toISOString(),
+          'adventure'
+        )
+      );
+    }
+    expect(seen.has('remainder_decision')).toBe(true);
+    expect(seen.has('unknown_group')).toBe(true);
+    expect(seen.has('double_half_chain')).toBe(true);
   });
 
   it('keeps single-subject selection unchanged', () => {

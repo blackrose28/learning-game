@@ -65,9 +65,11 @@ enter selection; with none enabled the arithmetic experience is unchanged.
 a Vietnamese language family (`story_reading`) and math reasoning families enabled, the
 Adventure stream alternates between them (language first when no Adventure mission has run
 yet), because focus only sees observed weakness and a never-practised language family would
-otherwise starve behind weak math objectives. Within a subject it takes the
-weakest-relationship family from `recommendFocus` (otherwise the enabled family practised
-least recently) and its `recommendSupport` suggestion. The child sees the family, the suggestion with its evidence,
+otherwise starve behind weak math objectives. Within a subject, never-practised families
+come first (focus cannot see them either, so a weak objective would starve them the same
+way — this hid remainder, unknown-group and double-half behind a weak objective), then the
+weakest-relationship family from `recommendFocus` and the enabled family practised least
+recently alternate turns, with its `recommendSupport` suggestion. The child sees the family, the suggestion with its evidence,
 and can switch between **Từng bước** and **Tự giải**. The offer cannot be declined:
 there is no **Để sau** button, and Back/Escape/B do nothing before the mission starts,
 so starting it is the only way forward. A mission started and then paused is offered

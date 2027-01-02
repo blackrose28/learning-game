@@ -39,8 +39,10 @@ const LANGUAGE_FAMILIES: readonly MissionFamily[] = ['story_reading'];
  * Subjects balance before weakness: focus only sees observed weakness, so a language family
  * with no evidence yet would starve behind weak math objectives indefinitely. With both
  * subjects enabled, the Adventure stream alternates between them (language first when no
- * Adventure mission has run yet); within a subject the weakest relationship wins, else the
- * family practised least recently.
+ * Adventure mission has run yet). Within a subject, never-practised families come first —
+ * focus cannot see them either, so a weak objective would starve them the same way — then
+ * focus and least-recently-practised rotation alternate, so weakness gets half the turns
+ * without monopolising the stream.
  */
 export function chooseAdventureMission(
   playerId: string,
@@ -59,19 +61,26 @@ export function chooseAdventureMission(
     pool =
       lastAdventure && LANGUAGE_FAMILIES.includes(lastAdventure.mission.family) ? math : language;
   }
+  const latest = (candidate: MissionFamily) =>
+    attempts
+      .filter((item) => item.mission.family === candidate)
+      .reduce((max, item) => (item.startedAt > max ? item.startedAt : max), '');
+  const leastRecent = [...pool].sort((a, b) => latest(a).localeCompare(latest(b)))[0];
   const focus = recommendFocus(computeReasoningProgress(playerId, [...attempts]), pool);
+  const poolAdventureTurns = attempts.filter(
+    (item) => item.mode === 'adventure' && pool.includes(item.mission.family)
+  ).length;
   let family: MissionFamily;
   let reason: AdventureMissionChoice['reason'];
-  if (focus) {
+  if (latest(leastRecent) === '') {
+    // Never practised: focus has no evidence for it, so rotation must surface it first.
+    family = leastRecent;
+    reason = 'rotation';
+  } else if (focus && poolAdventureTurns % 2 === 0) {
     family = focus.family;
     reason = 'focus';
   } else {
-    // Vary the surface: the family whose latest attempt is oldest (never attempted comes first).
-    const latest = (candidate: MissionFamily) =>
-      attempts
-        .filter((item) => item.mission.family === candidate)
-        .reduce((max, item) => (item.startedAt > max ? item.startedAt : max), '');
-    family = [...pool].sort((a, b) => latest(a).localeCompare(latest(b)))[0];
+    family = leastRecent;
     reason = 'rotation';
   }
   return { family, support: recommendSupport(attempts, family), reason };
